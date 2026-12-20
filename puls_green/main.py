@@ -2,6 +2,19 @@ import json,time,math,threading,urllib.request,statistics
 from datetime import datetime
 from migration import LIMIT, unpack, validate
 import tarfile
+from strategy import assess,fx_data
+fx={}
+def refresh_fx():
+    global fx
+    ready.wait()
+    while True:
+        try:
+            fx=fx_data()
+            time.sleep(21600)
+        except Exception as exc:
+            print("Norges Bank",type(exc).__name__)
+            time.sleep(1800)
+
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
@@ -17,7 +30,7 @@ def fresh():
                 total=5000,bench=5000,signals={},cool={},count=0,start=0)
 
 def quotes():
-    with urllib.request.urlopen(urllib.request.Request('https://api.firi.com/v2/markets/tickers',headers={'User-Agent':'Puls/1.1 HomeAssistant','Accept':'application/json'}),timeout=15) as r:
+    with urllib.request.urlopen(urllib.request.Request('https://api.firi.com/v2/markets/tickers',headers={'User-Agent':'Puls/1.2 HomeAssistant','Accept':'application/json'}),timeout=15) as r:
         if abs(time.time()-parsedate_to_datetime(r.headers['Date']).timestamp())>180:
             raise ValueError('Gammelt kurssvar')
         rows={x['market']:x for x in json.load(r)}
@@ -41,8 +54,13 @@ def tick(s,p,t,f):
         samples.append([t,{k:sum(p[k])/2 for k in COINS}])
         del samples[:-24]
     pos=s['pos']
+    def value(k):
+        x=pos[k]
+        if x.get('short'):
+            return x['qty']*(2*x['entry']-p[k][1])
+        return x['qty']*p[k][0]
     def mark():
-        v=s['cash']+sum(x['qty']*p[k][0] for k,x in pos.items())
+        v=s['cash']+sum(value(k) for k in pos)
         s.update(total=v,peak=max(s['peak'],v))
         s['dd']=max(s['dd'],1-v/s['peak'])
         if v<=3750: s['halt']=True
@@ -53,39 +71,59 @@ def tick(s,p,t,f):
         s['log'].insert(0,[t,k,side,amount,fee,why])
         del s['log'][100:]
     def sell(k,why):
-        amount=pos.pop(k)['qty']*p[k][0]
-        s['cash']+=amount*(1-f)
+        collateral=value(k)
+        x=pos.pop(k)
+        short=x.get('short',False)
+        amount=x['qty']*p[k][int(short)]
+        s['cash']+=collateral-amount*f
         s['cool'][k]=t+3600
-        record(k,'Salg',amount*(1-f),amount*f,why)
+        record(k,'Dekk short' if short else 'Salg',amount,amount*f,why)
         mark()
     def blocked(): return s['halt'] or s['daily'] or s['paused']
     mark()
+    s['market']={}
+    candidates=[]
     for k in COINS:
         bid,ask=p[k]
-        trend=0
-        if len(samples)==24:
-            series=[x[1][k] for x in samples]
-            trend=statistics.mean(series[-6:])/statistics.mean(series)-1
         gap=1-bid/ask
-        s['signals'][k]='Samler kurser' if len(samples)<24 else 'Avventer'
+        regime,direction,w=assess([row[1][k] for row in samples],gap+2*f,1-s['total']/s['peak'])
+        s['market'][k]=regime
+        reason='Avventer'
         if k in pos:
-            if bid<=pos[k]['entry']*.95: sell(k,'Stopp ved kursfall')
-            elif trend<-.003: sell(k,'Fallende trend')
-            else: s['signals'][k]='Holder'
-        elif trend>.005 and gap<.035 and not blocked() and t>=s['cool'].get(k,0):
-            budget=min(s['cash'],s['total']*.30)
-            if budget>=100:
-                net=budget/(1+f)
-                pos[k]=dict(qty=net/ask,entry=ask)
-                s['cash']-=budget
-                record(k,'Kjøp',budget,budget-net,'Stigende trend')
-                s['signals'][k]='Holder'
-                mark()
-        elif gap>=.035: s['signals'][k]='Stor spread'
-        elif t<s['cool'].get(k,0): s['signals'][k]='Hviletid'
+            x=pos[k]
+            short=x.get('short',False)
+            sign=-1 if short else 1
+            price=ask if short else bid
+            profit=sign*(price/x['entry']-1)
+            x['best']=max(profit,x.get('best',0))
+            if profit<=(-.035 if short else -.05): sell(k,'Stopp ved tap')
+            elif x['best']>=.04 and profit<=x['best']-.02: sell(k,'Sikring av gevinst')
+            elif len(samples)==24 and sign!=direction: sell(k,'Trend brutt')
+            else: reason='Short' if short else 'Lang'
+        elif gap>=(.02 if direction<0 else .035): reason='Stor spread'
+        elif t<s['cool'].get(k,0): reason='Hviletid'
+        elif w and not blocked(): candidates.append((w,k,direction))
+        elif direction: reason='Svakt signal etter kostnader'
+        s['signals'][k]=reason
+    sizing_equity=s["total"]
+    for w,k,direction in sorted(candidates,reverse=True):
+        if blocked(): break
+        short=direction<0
+        entry=p[k][0 if short else 1]
+        locked=sum(x['qty']*x['entry'] for x in pos.values())
+        budget=min(s['cash'],sizing_equity*w,sizing_equity*.90-locked)
+        if budget<100: continue
+        net=budget/(1+f)
+        pos[k]=dict(qty=net/entry,entry=entry,short=short)
+        s['cash']-=budget
+        record(k,'Åpne short' if short else 'Kjøp',budget,budget-net,
+               s['market'][k]+f' · ramme {w:.1%}')
+        s['signals'][k]='Short' if short else 'Lang'
+        mark()
     if blocked():
         for k in list(pos): sell(k,'Pause eller tapsgrense')
         s['signals']={k:'Pause' for k in COINS}
+    s['values']={k:value(k) for k in pos}
     if not s['hist'] or t-s['hist'][-1][0]>=895:
         s['hist'].append([t,s['total'],s['bench']])
         del s['hist'][:-2880]
@@ -141,7 +179,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/': return self.reply(Path('index.html').read_bytes(),'text/html')
         if self.path!='/state': return self.send_error(404)
         with lock:
-            x=dict(state,setup=not ready.is_set(),error=error,n=len(state['samples']))
+            x=dict(state,fx=fx,setup=not ready.is_set(),error=error,n=len(state['samples']))
             del x['samples']
         self.reply(json.dumps(x).encode(),'application/json')
     def do_POST(self):
@@ -166,5 +204,6 @@ if __name__=='__main__':
     state=json.loads(FILE.read_text()) if FILE.exists() else fresh()
     if FILE.exists(): ready.set()
     fee=float(json.loads(Path('/data/options.json').read_text())['fee_percent'])/100
+    threading.Thread(target=refresh_fx,daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0',8099),Handler).serve_forever()

@@ -32,6 +32,8 @@ def validate(s, template):
         require(type(v) in (float,int) and 0<=v<1e16 and math.isfinite(v))
     def numbers(values):
         for v in values: num(v)
+    s.pop('market',None)
+    s.pop('values',None)
     require(set(template)<=set(s)<=set(template)|{'opening','fee'})
     for k,v in template.items():
         if type(v) is int: num(s[k])
@@ -45,8 +47,9 @@ def validate(s, template):
     numbers(s['base'].values())
     numbers(s['cool'].values())
     for x in s['pos'].values():
-        require(set(x)=={'qty','entry'})
-        numbers(x.values())
+        require({'qty','entry'}<=set(x)<={'qty','entry','short','best'})
+        require(type(x.get('short',False)) is bool and x['entry']>0)
+        numbers([x['qty'],x['entry'],x.get('best',0)])
     for bid,ask in s['price'].values():
         numbers([bid,ask])
         require(0<bid<=ask)
@@ -59,6 +62,6 @@ def validate(s, template):
     for t,a,b in s['hist']: numbers([t,a,b])
     for t,k,action,n,f,why in s['log']:
         numbers([t,n,f])
-        require(k in COINS and action in ('Kjøp','Salg') and re.fullmatch(r'[ a-zA-ZæøåÆØÅ]{1,64}',why))
+        require(k in COINS and action in ('Kjøp','Salg','Åpne short','Dekk short') and re.fullmatch(r'[ a-zA-ZæøåÆØÅ0-9.%·]{1,64}',why))
     s['signals']={k:'Venter på kurs' for k in COINS}
     return s

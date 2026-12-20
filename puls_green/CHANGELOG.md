@@ -1,3 +1,8 @@
+# 1.2.0
+- Simulerte shortposisjoner, variabel posisjonsstørrelse og automatisk klassifisering av markedet.
+- Separat historisk valutamodell for USD/NOK og EUR/NOK.
+- Eksisterende portefølje videreføres. Nye regler gjelder også åpne posisjoner.
+
 # 1.1.0
 - Første versjon for installasjon fra GitHub.
 - Import av lokal Puls 1.0-simulering ved første oppstart.

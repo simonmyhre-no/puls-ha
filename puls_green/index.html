@@ -8,14 +8,18 @@
 <button id="restore">Importer og fortsett</button>
 <p>Du kan også starte en ny simulering. Import er bare mulig før første oppstart.</p>
 <button id="begin">Start med 5 000 kr</button></article>
-<main hidden id="dash"><header><strong><em>∿</em> Puls</strong><small>SIMULERING · NOK</small></header><p id="status">Henter data …</p>
+<main hidden id="dash"><header><strong><em>∿</em> Puls</strong><small>SIMULERING · 1.2.0</small></header><p id="status">Henter data …</p>
 <article><small>Portefølje · start 5 000 kr</small><h1 id="total">—</h1><b id="gain"></b>
 <svg viewBox="0 0 600 164" id="graph" aria-label="Utvikling siste 30 dager"></svg>
 <footer><small><em>● Strategi</em> · inntil 30 dager</small><small style="color:#b2acff" id="bench"></small></footer>
 <section id="stats"></section></article>
 <header><h2>Marked og beholdning</h2><button disabled id="pause">Pause</button></header><div id="coins"></div>
 <article><h2 id="orders">Handelslogg</h2><div id="log"></div></article>
-<details><summary>Hvordan handler Puls?</summary><p>Firi leverer offentlige kurser hvert minutt når tilkoblingen fungerer. Boten samler 24 målinger med fem minutters mellomrom. Den kjøper når snittet av de siste seks er over 0,5 % høyere enn snittet av alle 24 og spreaden er under 3,5 %. Det kan gå lenge uten handler.</p><p>Inntil 30 % per kjøp uten lån. Salg ved negativ trend under −0,3 % eller minst 5 % kursfall fra kjøpspris. Én times hvile etter salg. Ved 5 % dagstap stanses handelen til neste dag. Ved 25 % tap fra start stoppes forsøket permanent. Pause selger virtuelle posisjoner ved neste oppdatering. Grenser kan overskrides.</p><p>Kjøp og behold fordeler likt på tre valutaer ved oppstart. Begge porteføljer verdsettes til kjøpers bud før eventuelle salgsgebyrer. Referansen starter derfor ofte under 5 000 kr. Ingen ekte ordrer.</p></details>
+<article><h2>Valuta · separat historisk test</h2><div id="fx"></div><p>Norges Bank · daglige midtkurser. Simulert handel ved neste kurs, 0,10 % per side. Ingen påvirkning på porteføljen. Ingen finansieringskostnader.</p></article>
+<details><summary>Hvordan tar Puls beslutninger?</summary><p>Hvert minutt leses Firi-kurser. Hvert femte minutt lagres en måling. Etter 24 målinger vurderes retning, styrke, svingninger, spread og gebyrer per valuta. Svake og urolige signaler gir ingen nye kjøp. Ved brutt trend lukkes posisjonen.</p>
+<p>Ved oppgang brukes normalt 15–30 % av porteføljen per inngang. Ved nedgang kan 7,5–15 % reserveres til en virtuell short. Størrelsen halveres ved høy volatilitet og igjen ved minst 10 % fall fra toppen. Åpne posisjoner skaleres ikke opp. Shortverdien viser reserven med gevinst eller tap. Firi leverer kun kurser. Lån, finansiering og tvangslukking simuleres ikke.</p>
+<p>Stopp ved 5 % fall for lang eller 3,5 % stigning for short. Etter 4 % kursgevinst siktes det mot salg ved to prosentpoeng tilbakegang. Én times hvile etter avslutning. Dagstap på 5 % gir pause til neste Oslo-dag. Ved tap på 25 % fra start avsluttes testen. Grenser kan overskrides. Pause lukker posisjonene ved neste gyldige kurs.</p>
+<p>Kjøp og behold fordeler likt mellom BTC, ETH og SOL ved start. Verdiene vises før avslutningsgebyrer. Ingen ekte ordrer.</p></details>
 </main><script>
 const el=id=>document.getElementById(id),kr=v=>v.toLocaleString('nb-NO',{minimumFractionDigits:2,maximumFractionDigits:2})+' kr',pct=v=>(100*v).toFixed(2).replace('.',',')+' %',date=t=>new Date(t*1000).toLocaleString('nb-NO',{dateStyle:'short',timeStyle:'short'})
 let paused=false
@@ -34,14 +38,15 @@ el('bench').textContent='● Kjøp og behold '+kr(s.bench)
 el('stats').innerHTML=[['Kontanter',kr(s.cash)],['Gebyrer',kr(s.fees)],['Største fall',pct(s.dd)]].map(([a,b])=>'<div><small>'+a+'</small><br>'+b+'</div>').join('')
 let h=s.hist.concat([[s.ts,s.total,s.bench]]),v=h.flatMap(r=>r.slice(1)),lo=Math.min(5000,...v)-10,hi=Math.max(5000,...v)+10,y=x=>155-145*(x-lo)/(hi-lo)
 el('graph').innerHTML='<path stroke="#5d7286" stroke-dasharray="4 6" d="M0 '+y(5000)+'h600"/>'+[2,1].map(i=>'<polyline stroke="'+(i===1?'#61e2bf':'#b2acff')+'" fill="none" stroke-width="3" points="'+h.map((r,j)=>j*598/Math.max(1,h.length-1)+','+y(r[i])).join(' ')+'"/>').join('')
-el('coins').innerHTML=Object.entries(s.price).map(([k,[bid,ask]])=>'<section><div><b>'+k+'</b> · '+s.signals[k]+'<br><small>Kjøp '+kr(ask)+' · Selg '+kr(bid)+'</small></div><div>'+kr((s.pos[k]?.qty||0)*bid)+'<br><small>Spread '+pct(1-bid/ask)+'</small></div></section>').join('')
+el('coins').innerHTML=Object.entries(s.price).map(([k,[bid,ask]])=>'<section><div><b>'+k+'</b> · '+(s.market?.[k]||'')+' · '+s.signals[k]+'<br><small>Kjøp '+kr(ask)+' · Selg '+kr(bid)+'</small></div><div>'+kr(s.values?.[k]??((s.pos[k]?.qty||0)*bid))+'<br><small>Spread '+pct(1-bid/ask)+'</small></div></section>').join('')
+el('fx').innerHTML=Object.entries(s.fx||{}).map(([k,x])=>'<section><div><b>'+k+'/NOK</b> · '+x.regime+'<br><small>'+x.start+' – '+x.end+' · '+x.trades+' handler</small></div><div>Strategi '+pct(x.result)+'<br><small>Kjøp og behold '+pct(x.hold)+'</small></div></section>').join('')||'<p>Venter på dagskurser fra Norges Bank.</p>'
 el('orders').textContent='Handelslogg · '+s.count
 el('log').innerHTML=s.log.map(([t,k,a,n,f,w])=>'<section><div>'+a+' '+k+'<br><small>'+date(t)+' · '+w+'</small></div><div>'+kr(n)+'<br><small>Gebyr '+kr(f)+'</small></div></section>').join('')||'<p>Ingen handler ennå.</p>'
 }
 async function refresh(action){
 try{if(action){let r=await fetch(action,{method:'POST',headers:{'X-Puls':'1'}});if(!r.ok)throw Error()}
 draw(await (await fetch('state')).json())}catch{el('status').textContent='Ingen kontakt med appen. Tallene kan være gamle.';el('pause').disabled=true}}
-el('pause').onclick=()=>{if(paused||confirm('Selge virtuelle posisjoner ved neste kursoppdatering og sette boten på pause?'))refresh(paused?'resume':'pause')}
+el('pause').onclick=()=>{if(paused||confirm('Lukke virtuelle posisjoner ved neste kursoppdatering og sette boten på pause?'))refresh(paused?'resume':'pause')}
 async function begin(file){
 el('msg').textContent='Starter …'
 try{
