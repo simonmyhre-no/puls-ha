@@ -67,7 +67,7 @@ footer{font-size:12px;gap:4px}
 <button id="begin">Start med 5 000 kr</button></article>
 <main hidden id="dash">
 <header><strong><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#64e6c1"/><path d="M5 21H12L17 9L23 31L28 18L31 21H35" fill="none" stroke="#08251e" stroke-width="3" stroke-linejoin="round"/></svg>Puls</strong>
-<small>Simulering · 1.3.0</small><button disabled id="pause">Pause</button></header>
+<small>Simulering · 1.4.0</small><button disabled id="pause">Pause</button></header>
 <p id="status" role="status">Henter data …</p>
 <div class="grid">
 <article>
@@ -83,6 +83,8 @@ footer{font-size:12px;gap:4px}
 <p id="diagnosis"></p><details><summary>Se målinger og siste belastningstopp</summary>
 <div id="metrics"></div><p id="window"></p>
 <small>Systemtallene gjelder ressursene appen kan se. Puls-CPU er prosent av én kjerne. Ved vedvarende press utsettes valutatesten. Uten posisjoner hentes kurser hvert andre minutt. Åpne posisjoner følges hvert minutt.</small></details></article>
+<article><div class="row"><h2>Synkronisering</h2><small id="sync"></small></div>
+<p id="syncInfo" hidden></p></article>
 <article><h2 id="orders">Handelslogg</h2><div id="log"></div></article>
 <article><h2>Valuta · separat historisk test</h2><div id="fx"></div><p>Norges Bank · daglige midtkurser. Simulert handel ved neste kurs, 0,10 % per side. Ingen påvirkning på porteføljen. Ingen finansieringskostnader.</p></article>
 <details><summary>Hvordan tar Puls beslutninger?</summary><p>Normalt leses Firi-kurser hvert minutt. Hvert femte minutt lagres en måling. Etter 24 målinger vurderes retning, styrke, svingninger, spread og gebyrer per valuta. Svake og urolige signaler gir ingen nye kjøp. Ved brutt trend lukkes posisjonen.</p>
@@ -176,6 +178,13 @@ el('setup').hidden=!s.setup
 el('dash').hidden=s.setup
 if(s.setup)return
 health(s.health)
+if(s.sync){
+  const {message,last,pending,dropped}=s.sync
+  el('sync').textContent=message
+  const info=[last?'Sist sendt '+date(last):'', pending?'I kø '+pending:'', dropped?'Forkastet fra full kø '+dropped:''].filter(Boolean)
+  el('syncInfo').hidden=!info.length
+  el('syncInfo').textContent=info.join(' · ')
+}
 paused=s.paused
 el('pause').disabled=s.halt||s.daily
 el('pause').textContent=paused?'Fortsett':'Pause'

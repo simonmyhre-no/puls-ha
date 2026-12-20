@@ -3,6 +3,8 @@ from datetime import datetime
 from migration import LIMIT, unpack, validate
 import tarfile
 from health import monitor
+from puls_sync import Export
+export=Export({})
 from strategy import assess,fx_data
 fx={}
 def refresh_fx():
@@ -174,6 +176,7 @@ def poll():
         except Exception as e:
             print(type(e).__name__,str(e))
             error='Oppdatering feilet. Handel venter på nye kurser. Se apploggen.'
+        export.record(state, monitor.report, fx, error)
         time.sleep(max(1,poll_interval(state,monitor.reduced())-(time.monotonic()-start)))
 
 class Handler(BaseHTTPRequestHandler):
@@ -190,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/': return self.reply(Path('index.html').read_bytes(),'text/html')
         if self.path!='/state': return self.send_error(404)
         with lock:
-            x=dict(state,health=monitor.report,fx=fx,setup=not ready.is_set(),error=error,n=len(state['samples']))
+            x=dict(state,sync=export.status.copy(),health=monitor.report,fx=fx,setup=not ready.is_set(),error=error,n=len(state['samples']))
             del x['samples']
         self.reply(json.dumps(x).encode(),'application/json')
     def do_POST(self):
@@ -214,7 +217,12 @@ class Handler(BaseHTTPRequestHandler):
 if __name__=='__main__':
     state=json.loads(FILE.read_text()) if FILE.exists() else fresh()
     if FILE.exists(): ready.set()
-    fee=float(json.loads(Path('/data/options.json').read_text())['fee_percent'])/100
+    options=json.loads(Path('/data/options.json').read_text())
+    fee=float(options['fee_percent'])/100
+    export=Export(options)
+    del options
+    if export.api:
+        threading.Thread(target=export.run,args=(ready,monitor.reduced),daemon=True).start()
     threading.Thread(target=monitor.run,daemon=True).start()
     threading.Thread(target=refresh_fx,daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()

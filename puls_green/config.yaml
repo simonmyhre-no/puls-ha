@@ -1,5 +1,5 @@
 name: Puls (GitHub)
-version: "1.3.0"
+version: "1.4.0"
 slug: puls_green
 description: Simulering med trendstyrt risiko og historiske valutatester
 arch: [aarch64, amd64]
@@ -12,3 +12,5 @@ options:
   fee_percent: 0.7
 schema:
   fee_percent: "float(0,5)"
+  github_owner: "str?"
+  github_token: "password?"

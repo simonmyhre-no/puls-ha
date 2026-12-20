@@ -1,3 +1,7 @@
+# 1.4.0
+- Valgfri eksport til privat puls-data med lokal kø, automatisk nytt forsøk og status på dashboardet.
+- Synkronisering er av som standard. Se Dokumentasjon for oppsett. Ingen endring i handelsreglene.
+
 # 1.3.0
 - Bredere oversikt, periodevalg for grafen og utvidbare markedsrader. Ingen endringer i simuleringen.
 
