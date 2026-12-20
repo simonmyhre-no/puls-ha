@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 FIELDS = ('ts start day opening total bench cash peak dd fees fee count price market '
-          'signals pos values cool paused daily halt base').split()
+          'signals pos values cool paused daily halt base radar exitNext orders seen fxErrors stockErrors').split()
 LIMIT = 10080  # About seven days of minute samples if GitHub is offline.
 
 
@@ -21,6 +21,20 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def encode(data):
     return json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode()
+
+
+def compact(records):
+    """Each archive is independently readable. Omit only repeated large fields."""
+    previous = {}
+    for row in records:
+        same = [key for key in ('radar','orders','seen','fx','base','cool')
+                if key in row and row[key] == previous.get(key)]
+        previous = row.copy()
+        if same:
+            row['carry'] = same
+            for key in same:
+                del row[key]
+    return records
 
 
 class GitHub:
@@ -108,7 +122,7 @@ class Export:
     def enqueue(self, s, health, fx, error):
         now = int(time.time())
         row = {k: s[k] for k in FIELDS if k in s}
-        row.update(at=now, version='1.4.0', health=health, fx=fx, error=error,
+        row.update(at=now, version='1.5.0', health=health, fx=fx, error=error,
                    n=len(s['samples']))
         with self.db() as db:
             meta = dict(db.execute('SELECT key,value FROM meta'))
@@ -150,6 +164,9 @@ class Export:
         records = [json.loads(raw) for _, raw in rows]
         stamp = datetime.fromtimestamp(records[0]['at'], timezone.utc).strftime('%Y/%m/%d/%H%M%S')
         path = f'archive/{stamp}-{rows[0][0]}-{rows[-1][0]}.json'
+        # Preserve the format of any queued 1.4 archive during upgrades.
+        if records[0].get('version') == '1.5.0':
+            compact(records)
         self.api.put(path, records, repo_id)
         summary = json.loads(latest[0])
         summary.pop('hist', None)

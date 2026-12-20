@@ -1,10 +1,32 @@
-# Puls 1.4
+# Puls 1.5
 
 Simulering uten meglerkonto. Firi leverer kjøps- og salgskurser hvert minutt. Gebyret i innstillingene (fee_percent, standard 0,7 %) er en antakelse per handel. Ingen ekte ordre, lånemulighet, lånekostnad, sikkerhetskrav, skatt, ordredybde eller forsinkelse modelleres. Spread inngår. Short åpnes til bud og lukkes til tilbud med en reserve lik nominelt beløp. Gevinst og tap beregnes lineært. Reserven gir ingen garanti mot større tap.
 
+## Markedsradar og felles portefølje
+
+Vanlig oppdatering beholder simuleringen og GitHub-oppsettet. Alle instrumenter deler kontanter, resultat, dagsgrense og tapsstopp. Maksimal samlet ramme ved inngang er 90 % av porteføljen beregnet med inngangsverdier. Kjøp og behold er fortsatt den opprinnelige referansen med lik fordeling i BTC, ETH og SOL. Den illustrerer et alternativ med en annen risikoprofil.
+
+| Gruppe | Instrumenter | Kilde |
+|---|---|---|
+| Krypto | BTC, ETH, SOL, XRP, ADA, LINK, AVAX | Firi, gyldige NOK-par med kjøps- og salgskurs |
+| Valuta | USD/NOK, EUR/NOK, EUR/USD, GBP/USD | Norges Bank, daglige midtkurser og beregnede krysskurser |
+| Aksjer | NVDA, TSLA, AAPL, MSFT, AMZN, EQNR, DNB, KOG, AKRBP | EODHD |
+| Indeksfond | QQQ, SPY, DAX, OBXD | EODHD |
+| Råvarefond | GLD, SLV, USO | EODHD |
+
+Krypto og valuta krever ingen ny nøkkel. Legg en egen [EODHD-nøkkel](https://eodhd.com/) i det valgfrie feltet eodhd_token under Konfigurasjon og start appen på nytt for aksjer og fond. Behold github_owner og github_token. Kontroller dekning og at avtalen tillater egen lagring i ditt private arkiv. Ikke del nøkkelen. Ingen bestillinger eller abonnement opprettes av Puls.
+
+Puls forsøker å hente 16 justerte dagssluttserier ved første oppsett og deretter tirsdag til lørdag etter 05 UTC, maks ett forsøk per symbol per UTC-dato også ved omstart. Ved feil eller tom kvote kan det derfor ta til neste innhenting før kursene vises. Andre brukere av samme API-kvote kan påvirke dette. Ved manglende kurs vises dette i radaren. Ikke fjern nøkkelen mens slike posisjoner er åpne. Bruk Pause og vent på gyldige sluttkurser for å lukke dem først.
+
+Dagsmarkedene bruker 24 observasjoner inkludert tilgjengelig historikk. Kun fremtidige simuleringer påvirker kapitalen. Signal fra en sluttkurs eller valutafiksing kan først brukes ved en senere observasjon, med konservativ tidsgrense for samme dag. Ved opphold brukes neste tilgjengelige kurs, signaler over fem kalenderdager forkastes. Fond følger egne kurser og kan avvike fra indeks, metall eller olje. USD-noterte verdipapirer omregnes med seneste tilgjengelige USD/NOK på eller før kursdatoen. For EUR/USD og GBP/USD simuleres prosentbevegelsen på et kronebeløp uten ekstra valutaeksponering. Kostnader per side er antatt 0,10 % på valuta og 0,25 % på aksjer og fond, inkludert antatt spread. Minstekurtasje, faktiske vekslingstillegg og intradagsforløp modelleres ikke. Delandeler tillates. Den separate valutahistorikken er fortsatt bare en kontroll.
+
+Poeng fra 0 til 100 beregnes som 100 ganger netto kursbevegelse i absoluttverdi delt på samlet tilbakelagt kursvei, multiplisert med overskytende avkastning etter kostnader delt på den samme avkastningen pluss ett prosentpoeng. Poeng er et sorteringsmål, ingen sannsynlighet. Kun kandidater som kan fylles i samme runde konkurrerer direkte, med poengene fra signalet. Kapital reserveres ikke til ventende signaler. Tidshorisontene er ulike.
+
+Ved redusert drift utsettes nye innganger utenfor BTC, ETH og SOL og innhenting av sluttkurser for verdipapirer uten posisjoner. Åpne posisjoner følges så langt kildene tillater det. Uten gyldig kurs for en åpen posisjon fryses nye innganger når kursen markeres som manglende eller foreldet. Verdsettingen beholder forrige kurs. Pause og tapstopp lukker først ved neste tilgjengelige gyldige pris, som kan komme flere dager senere. Dagsmarkeder kan gå gjennom tapsgrensene mellom målinger.
+
 ## Regler
 
-24 femminuttersmålinger per instrument. Siste seks sammenlignes med alle 24. Avviket må være minst 0,5 % og minst 1,5 ganger standardavviket i periodenes avkastning. Nettobevegelsen må ha samme retning og utgjøre minst 35 % av samlet absolutt bevegelse. Ved volatilitet over 2,5 % eller siste sprang over 5 % klassifiseres markedet som urolig. Da lukkes posisjonen, som ved sidelengs marked eller trendskifte.
+24 femminuttersmålinger for krypto eller 24 dagsmålinger for de andre markedene. Siste seks sammenlignes med alle 24. Avviket må være minst 0,5 % og minst 1,5 ganger standardavviket i periodenes avkastning. Nettobevegelsen må ha samme retning og utgjøre minst 35 % av samlet absolutt bevegelse. Ved volatilitet over 2,5 % eller siste sprang over 5 % klassifiseres markedet som urolig. Da lukkes posisjonen, som ved sidelengs marked eller trendskifte.
 
 For ny inngang må siste tre intervaller samlet bekrefte retningen og nettobevegelsen overstige spread pluss to gebyrer. Det er en historisk terskel, ingen prognose. Maks spread er 3,5 % for lang og 2 % for short. Normalt avsettes 15 % for lang og 7,5 % for short. Dobling ved over 65 % retningsandel og bevegelse over både 2,2 % og to ganger kostnadsanslaget. Halvering ved volatilitet over 0,6 % og igjen ved minst 10 % fall fra porteføljetoppen. Samlet inngangsramme 90 %. Ingen økning i åpne posisjoner.
 
@@ -45,3 +67,5 @@ Hver kursrunde legges i lokal kø med kurser, signaler, posisjoner, risiko, geby
 Omtrent hvert kvarter lagres en JSON-liste i archive/ÅÅÅÅ/MM/DD/ (UTC) og siste måling i latest.json. Tidspunkter er Unix-sekunder. at er måletid og ts siste gyldige kurs. price er [salgskurs, kjøpskurs], hist er [tid, verdi, kjøp og behold], trades er nye [tid, marked, handling, beløp, gebyr, årsak], nyeste først. Bruk count og start for å skille handler og simuleringer. Ved nettfeil kan arkiver overlappe etter nye forsøk. Ved analyse fjernes duplikater med start og at. Kontroller archived_until og dropped før du tolker historikken.
 
 Eksport går i egen tråd og utsettes ved redusert drift. Feil gir nytt forsøk etter fem minutter. Køen rommer 10 080 målinger (omtrent én uke) før eldste slettes. Ved etterslep sendes opptil 60 målinger per minutt. Køen er knyttet til eier og etter tilkobling til repoets ID. Hold repoet privat. Å gjøre det offentlig eksponerer også tidligere data. Appen sjekker synlighet før skriving, men kan ikke hindre senere endringer i GitHub. Bruk bare én installasjon per datarepo.
+
+I arkivet fra 1.5.0 betyr carry at de oppførte feltene kopieres fra forrige rekonstruerte måling i samme fil. Første måling og latest.json står på egne ben. price har to identiske verdier for dagskurser. Kostnader inngår separat. seen viser kursdato. ts gjelder siste Firi-oppdatering.

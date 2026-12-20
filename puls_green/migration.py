@@ -7,7 +7,8 @@ import tarfile
 import time
 
 LIMIT = 8 * 1024 * 1024
-COINS = {'BTC','ETH','SOL'}
+from markets import ALL, CORE, CRYPTO, DAILY, EQUITY
+COINS=set(ALL)
 
 def require(ok):
     if not ok:
@@ -34,7 +35,16 @@ def validate(s, template):
         for v in values: num(v)
     s.pop('market',None)
     s.pop('values',None)
-    require(set(template)<=set(s)<=set(template)|{'opening','fee'})
+    # Discard cached data and pending entries on restore. Rebuild labels from trusted feeds.
+    for key in ('radar','orders','stockErrors','fxErrors','stockDay','requested'):
+        s.pop(key,None)
+    from datetime import date
+    require(isinstance(s.get('seen',{}),dict) and isinstance(s.get('exitAfter',{}),dict))
+    for k,d in list(s.get('seen',{}).items())+list(s.get('exitAfter',{}).items()):
+        require(k in DAILY and date.fromisoformat(d).isoformat()==d)
+    for k in s.get('exitNext',[]): require(k in s['pos'])
+    s.pop('book',None)
+    require(set(template)<=set(s)<=set(template)|{'opening','fee','exitNext','seen','exitAfter'})
     for k,v in template.items():
         if type(v) is int: num(s[k])
         else: require(type(s[k]) is type(v))
@@ -42,7 +52,11 @@ def validate(s, template):
     require(re.fullmatch(r'\d{4}-\d{2}-\d{2}',s['day']))
     numbers([s['opening'],s['fee']])
     require(s['fee']<=.05 and type(s['count']) is int)
-    for k in ['base','price','signals']: require(set(s[k])==COINS)
+    require(set(s['base'])==set(CORE))
+    require(set(CORE)<=set(s['price'])<=COINS and set(s['signals'])<=COINS)
+    require(set(s['pos'])<=set(s['price']))
+    for k in s['pos']:
+        if k in DAILY: require(k in s.get('seen',{}))
     for k in ['pos','cool']: require(set(s[k])<=COINS)
     numbers(s['base'].values())
     numbers(s['cool'].values())
@@ -56,7 +70,7 @@ def validate(s, template):
     require(len(s['samples'])<=24 and len(s['hist'])<=2880 and len(s['log'])<=100)
     for t,p in s['samples']:
         num(t)
-        require(set(p)==COINS)
+        require(bool(p) and set(p)<=set(CRYPTO))
         numbers(p.values())
         require(min(p.values())>0)
     for t,a,b in s['hist']: numbers([t,a,b])

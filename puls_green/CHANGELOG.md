@@ -1,3 +1,8 @@
+# 1.5.0
+- Markedsradar med inntil 27 instrumenter og felles simulert kapital. Krypto og fire valutapar kan brukes uten ny nøkkel.
+- Valgfri eodhd_token for daglige aksje- og fondskurser. Se Dokumentasjon før aktivering.
+- Vern mot gamle kurser og høy systembelastning. Samme historikk og kryptoreferanse. Pause kan ta flere dager for dagsmarkeder.
+
 # 1.4.0
 - Valgfri eksport til privat puls-data med lokal kø, automatisk nytt forsøk og status på dashboardet.
 - Synkronisering er av som standard. Se Dokumentasjon for oppsett. Ingen endring i handelsreglene.

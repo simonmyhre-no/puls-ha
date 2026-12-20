@@ -1,8 +1,5 @@
 """Rules for paper trading. All weights refer to initial position sizes."""
-import csv
-from datetime import date
 from statistics import fmean, pstdev
-from urllib.request import urlopen
 
 def assess(prices, cost, drawdown=0):
     if len(prices)<24:
@@ -49,13 +46,3 @@ def fx_test(series):
     return dict(start=dates[24],end=dates[-1],result=balance-1,hold=x[-1]/x[24]*.999/1.001-1,
                 trades=trades,regime=regime,weight=side*w)
 
-def fx_data():
-    url='https://data.norges-bank.no/api/data/EXR/B.USD+EUR.NOK.SP?format=csv&lastNObservations=120'
-    with urlopen(url,timeout=12) as response:
-        rows=csv.DictReader(response.read(200000).decode('utf-8-sig').splitlines(),delimiter=';')
-        data={'USD':{},'EUR':{}}
-        for r in rows:
-            v=float(r['OBS_VALUE'])
-            if not 0<v<1000 or r['QUOTE_CUR']!='NOK' or r['UNIT_MULT']!='0': raise ValueError()
-            data[r['BASE_CUR']][date.fromisoformat(r['TIME_PERIOD']).isoformat()]=v
-    return {k:fx_test(v) for k,v in data.items()}

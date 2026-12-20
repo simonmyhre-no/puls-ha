@@ -5,28 +5,20 @@ import tarfile
 from health import monitor
 from puls_sync import Export
 export=Export({})
-from strategy import assess,fx_data
+from strategy import assess
+from datetime import date, timedelta
+from markets import CORE, CRYPTO, DAILY, EQUITY, FX, ALL, OSLO, NO, NAMES, GROUP, cost, rank, daily_worker
 fx={}
-def refresh_fx():
+def publish_fx(data):
     global fx
-    ready.wait()
-    while True:
-        try:
-            if monitor.reduced():
-                time.sleep(60)
-                continue
-            fx=fx_data()
-            time.sleep(21600)
-        except Exception as exc:
-            print("Norges Bank",type(exc).__name__)
-            time.sleep(1800)
+    fx=data
 
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from zoneinfo import ZoneInfo
 
-COINS=['BTC','ETH','SOL']
+COINS=CORE
 FILE=Path('/data/puls.json')
 lock=threading.Lock()
 error='Venter på første kurs'
@@ -36,35 +28,82 @@ def fresh():
                 total=5000,bench=5000,signals={},cool={},count=0,start=0)
 
 def quotes():
-    with urllib.request.urlopen(urllib.request.Request('https://api.firi.com/v2/markets/tickers',headers={'User-Agent':'Puls/1.2 HomeAssistant','Accept':'application/json'}),timeout=15) as r:
+    with urllib.request.urlopen(urllib.request.Request('https://api.firi.com/v2/markets/tickers',headers={'User-Agent':'Puls/1.5 HomeAssistant','Accept':'application/json'}),timeout=15) as r:
         if abs(time.time()-parsedate_to_datetime(r.headers['Date']).timestamp())>180:
             raise ValueError('Gammelt kurssvar')
         rows={x['market']:x for x in json.load(r)}
     out={}
-    for k in COINS:
-        a,b=[float(rows[k+'NOK'][field]) for field in ('bid','ask')]
-        if not 0<a<=b<1e10: raise ValueError('Ugyldig pris')
-        out[k]=[a,b]
+    for k in CRYPTO:
+        try:
+            a,b=[float(rows[k+'NOK'][field]) for field in ('bid','ask')]
+            if 0<a<=b<1e10:
+                out[k]=[a,b]
+        except (KeyError,ValueError,TypeError):
+            continue
     return out
 
-def tick(s,p,t,f):
-    day=datetime.fromtimestamp(t,ZoneInfo('Europe/Oslo')).date().isoformat()
+
+def next_day(k,t):
+    local=datetime.fromtimestamp(t,OSLO)
+    cutoff=15 if k in FX else 16 if k in NO+['OBXD'] else 21
+    return str(local.date()+timedelta(days=int(local.hour>=cutoff)))
+
+
+def set_pause(s, pause, at=None):
+    s['paused']=pause
+    if pause:
+        s['exitNext']=list(s['pos'])
+        if at is not None:
+            for k in s['pos']:
+                if k in DAILY:
+                    s.setdefault('exitAfter',{}).setdefault(k,next_day(k,at))
+        s['orders']={}
+
+
+def tick(s,live,t,f,reduced=False,stock_enabled=False):
+    day=datetime.fromtimestamp(t,OSLO).date().isoformat()
     if day!=s['day']:
         s.update(day=day,daily=False,opening=s['total'])
     if not s['base']:
-        s.update(start=t,base={k:5000/3/(1+f)/p[k][1] for k in COINS})
-    if t-s['ts']>180: s['samples']=[]
-    s.update(price=p,ts=t,bench=sum(s['base'][k]*p[k][0] for k in COINS),fee=f)
+        if not all(k in live for k in CORE):
+            return
+        s.update(start=t,base={k:5000/3/(1+f)/live[k][1] for k in CORE})
+    if t-s['ts']>180:
+        s['samples']=[]
+    p=dict(s['price'])
+    p.update(live)
+    if live:
+        s['ts']=t
+    s.update(price=p,bench=sum(s['base'][k]*p[k][0] for k in CORE),fee=f)
     samples=s['samples']
-    if not samples or t-samples[-1][0]>=295:
-        samples.append([t,{k:sum(p[k])/2 for k in COINS}])
+    if live and (not samples or t-samples[-1][0]>=295):
+        samples.append([t,{k:sum(v)/2 for k,v in live.items()}])
         del samples[:-24]
     pos=s['pos']
+    book=s.get('book',{})
+    seen=s.setdefault('seen',{})
+    orders=s.setdefault('orders',{})
+    exits=set(s.get('exitNext',[]))
+    fresh=set(live)
+    after=s.setdefault('exitAfter',{})
+    for k,row in book.items():
+        if seen.get(k)==row['date'] or (date.fromisoformat(day)-date.fromisoformat(row['date'])).days>5:
+            continue
+        if k in pos and k in EQUITY and k in p:
+            # Rebase old units for splits/dividends, preserving the original NOK exposure.
+            if not row['prior'] or row['prior_date']!=seen.get(k):
+                continue
+            factor=row['prior']/p[k][0]
+            pos[k]['entry']*=factor
+            pos[k]['qty']/=factor
+        p[k]=[row['mid'],row['mid']]
+        seen[k]=row['date']
+        if row['date']>=after.get(k,''):
+            fresh.add(k)
+
     def value(k):
         x=pos[k]
-        if x.get('short'):
-            return x['qty']*(2*x['entry']-p[k][1])
-        return x['qty']*p[k][0]
+        return x['qty']*(2*x['entry']-p[k][1] if x.get('short') else p[k][0])
     def mark():
         v=s['cash']+sum(value(k) for k in pos)
         s.update(total=v,peak=max(s['peak'],v))
@@ -81,56 +120,136 @@ def tick(s,p,t,f):
         x=pos.pop(k)
         short=x.get('short',False)
         amount=x['qty']*p[k][int(short)]
-        s['cash']+=collateral-amount*f
+        charge=amount*cost(k,f)
+        s['cash']+=collateral-charge
         s['cool'][k]=t+3600
-        record(k,'Dekk short' if short else 'Salg',amount,amount*f,why)
+        record(k,'Dekk short' if short else 'Salg',amount,charge,why)
         mark()
     def blocked(): return s['halt'] or s['daily'] or s['paused']
     mark()
     s['market']={}
+    s['signals']={}
+    radar={}
     candidates=[]
-    for k in COINS:
-        bid,ask=p[k]
-        gap=1-bid/ask
-        regime,direction,w=assess([row[1][k] for row in samples],gap+2*f,1-s['total']/s['peak'])
-        s['market'][k]=regime
+    for k in ALL:
+        daily=k in DAILY
+        row=book.get(k,{})
         reason='Avventer'
+        score=None
+        side=w=0
+        enabled=not reduced or k in CORE
+        if daily:
+            enabled=enabled and (k in FX or stock_enabled)
+            regime=row.get('regime','Venter')
+            score=row.get('score')
+            if k in EQUITY and not stock_enabled:
+                reason='Krever EODHD-nøkkel'
+            elif k in s.get('fxErrors',{}) or k in s.get('stockErrors',{}):
+                reason='Kursfeil'
+            elif not row:
+                reason='Venter på dagskurs'
+            elif seen.get(k)!=row['date']:
+                reason='Mangler justeringskurs'
+            elif (date.fromisoformat(day)-date.fromisoformat(row['date'])).days>5:
+                reason='Gammel dagskurs'
+            elif k not in fresh:
+                reason='Venter på neste kurs' if k in orders else 'Avventer'
+            else:
+                previous=orders.pop(k,None)
+                # Never fill on a close already published when we made the decision.
+                if previous and row['date']>=previous['earliest'] and (date.fromisoformat(row['date'])-date.fromisoformat(previous['date'])).days<=5:
+                    side,w,priority=previous['side'],previous['weight'],previous['score']
+                if row['weight'] and enabled and not blocked() and k not in pos:
+                    earliest=next_day(k,t)
+                    orders[k]=dict(side=row['side'],weight=row['weight'],score=score,
+                                   date=row['date'],earliest=str(earliest))
+                    reason='Venter på neste kurs'
+        else:
+            series=[]
+            for _,points in reversed(samples):
+                if k not in points: break
+                series.append(points[k])
+            series.reverse()
+            if k in live:
+                bid,ask=p[k]
+                gap=1-bid/ask
+                regime,side,w=assess(series,gap+2*f,1-s['total']/s['peak'])
+                score=priority=rank(series,gap+2*f)
+                if gap>=(.02 if side<0 else .035):
+                    reason='Stor spread'
+                    w=0
+                elif side and not w:
+                    reason='Svakt signal etter kostnader'
+            else:
+                regime='Uten kurs'
+                reason='Ingen fersk kurs'
+        if not enabled or (daily and (not row or (date.fromisoformat(day)-date.fromisoformat(row['date'])).days>5)):
+            orders.pop(k,None)
+            if reduced: reason='Redusert drift'
         if k in pos:
             x=pos[k]
             short=x.get('short',False)
             sign=-1 if short else 1
-            price=ask if short else bid
-            profit=sign*(price/x['entry']-1)
-            x['best']=max(profit,x.get('best',0))
-            if profit<=(-.035 if short else -.05): sell(k,'Stopp ved tap')
-            elif x['best']>=.04 and profit<=x['best']-.02: sell(k,'Sikring av gevinst')
-            elif len(samples)==24 and sign!=direction: sell(k,'Trend brutt')
-            else: reason='Short' if short else 'Lang'
-        elif gap>=(.02 if direction<0 else .035): reason='Stor spread'
-        elif t<s['cool'].get(k,0): reason='Hviletid'
-        elif w and not blocked(): candidates.append((w,k,direction))
-        elif direction: reason='Svakt signal etter kostnader'
+            reason='Short' if short else 'Lang'
+            if k in fresh:
+                profit=sign*(p[k][int(short)]/x['entry']-1)
+                x['best']=max(profit,x.get('best',0))
+                if k in exits or blocked(): sell(k,'Planlagt lukking' if k in exits else 'Pause eller tapsgrense')
+                elif profit<=(-.035 if short else -.05): sell(k,'Stopp ved tap')
+                elif x['best']>=.04 and profit<=x['best']-.02: sell(k,'Sikring av gevinst')
+                elif daily and row['side']!=sign: exits.add(k)
+                elif not daily and len(series)==24 and sign!=side: sell(k,'Trend brutt')
+                if k not in pos: reason='Lukket'
+        elif t<s['cool'].get(k,0):
+            reason='Hviletid'
+            orders.pop(k,None)
+        elif enabled and w and not blocked() and not exits:
+            if daily and s['total']<=s['peak']*.9: w*=.5
+            candidates.append((priority,w,k,side))
+        s['market'][k]=regime
         s['signals'][k]=reason
-    sizing_equity=s["total"]
-    for w,k,direction in sorted(candidates,reverse=True):
-        if blocked(): break
+        radar[k]=dict(name=NAMES[k],group=GROUP[k],score=score,date=row.get('date'),
+                      stale=(k not in live if not daily else not row or
+                             (date.fromisoformat(day)-date.fromisoformat(row['date'])).days>5
+                             or seen.get(k)!=row['date'] or (k in EQUITY and not stock_enabled)
+                             or k in s.get('fxErrors',{}) or k in s.get('stockErrors',{})),
+                      fee=cost(k,f))
+    risk_unknown=any(radar[k]['stale'] for k in pos)
+    sizing_equity=s['total']
+    for priority,w,k,direction in sorted(candidates,reverse=True):
+        if blocked() or any(j in pos for j in exits): break
+        if risk_unknown:
+            s['signals'][k]='Venter på verdsetting'
+            continue
         short=direction<0
         entry=p[k][0 if short else 1]
         locked=sum(x['qty']*x['entry'] for x in pos.values())
         budget=min(s['cash'],sizing_equity*w,sizing_equity*.90-locked)
-        if budget<100: continue
-        net=budget/(1+f)
+        if budget<100:
+            s['signals'][k]='Ikke ledig ramme'
+            continue
+        net=budget/(1+cost(k,f))
         pos[k]=dict(qty=net/entry,entry=entry,short=short)
         s['cash']-=budget
+        orders.pop(k,None)
         record(k,'Åpne short' if short else 'Kjøp',budget,budget-net,
-               s['market'][k]+f' · ramme {w:.1%}')
+               ('Dagssignal' if k in DAILY else s['market'][k])+f' · ramme {w:.1%}')
         s['signals'][k]='Short' if short else 'Lang'
+        if k in DAILY and book[k]['side']!=direction:
+            exits.add(k)
         mark()
     if blocked():
-        for k in list(pos): sell(k,'Pause eller tapsgrense')
-        s['signals']={k:'Pause' for k in COINS}
+        orders.clear()
+        for k in list(pos):
+            if k in fresh: sell(k,'Pause eller tapsgrense')
+            else: exits.add(k)
+        s['signals']={k:'Pause' for k in ALL}
+    s['exitNext']=sorted(exits.intersection(pos))
+    s['exitAfter']={k:after.get(k,next_day(k,t)) for k in s['exitNext'] if k in DAILY}
+    for k in s['exitNext']: s['signals'][k]='Lukk ved neste kurs'
+    s['radar']=radar
     s['values']={k:value(k) for k in pos}
-    if not s['hist'] or t-s['hist'][-1][0]>=895:
+    if fresh and (not s['hist'] or t-s['hist'][-1][0]>=895):
         s['hist'].append([t,s['total'],s['bench']])
         del s['hist'][:-2880]
 
@@ -171,8 +290,12 @@ def poll():
         start=time.monotonic()
         try:
             p=quotes()
-            update(lambda x:tick(x,p,int(time.time()),fee))
-            error=''
+        except Exception as exc:
+            print('Firi',type(exc).__name__)
+            p={}
+        try:
+            update(lambda x:tick(x,p,int(time.time()),fee,monitor.reduced(),bool(stock_token)))
+            error='' if all(k in p for k in CORE) else 'Mangler Firi-kurser. Siste kjente verdi brukes.'
         except Exception as e:
             print(type(e).__name__,str(e))
             error='Oppdatering feilet. Handel venter på nye kurser. Se apploggen.'
@@ -210,7 +333,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(b'{}','application/json')
         if not ready.is_set(): return self.send_error(409)
         if self.path not in ('/pause','/resume'): return self.send_error(404)
-        update(lambda x:x.update(paused=self.path=='/pause'))
+        update(lambda x:set_pause(x,self.path=='/pause',time.time()))
         self.reply(b'{}','application/json')
     def log_message(self,*args): pass
 
@@ -220,10 +343,11 @@ if __name__=='__main__':
     options=json.loads(Path('/data/options.json').read_text())
     fee=float(options['fee_percent'])/100
     export=Export(options)
+    stock_token=(options.get('eodhd_token') or '').strip()
     del options
     if export.api:
         threading.Thread(target=export.run,args=(ready,monitor.reduced),daemon=True).start()
     threading.Thread(target=monitor.run,daemon=True).start()
-    threading.Thread(target=refresh_fx,daemon=True).start()
+    threading.Thread(target=daily_worker,args=(ready,lambda:state,update,monitor.reduced,stock_token,time.sleep,time.time,publish_fx),daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0',8099),Handler).serve_forever()

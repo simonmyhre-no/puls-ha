@@ -58,6 +58,14 @@ body{padding:14px 10px 32px}article{padding:15px;margin-bottom:12px}
 footer{font-size:12px;gap:4px}
 #log section,#fx section{align-items:start}
 }
+#coins{display:flex;flex-direction:column}
+#coins details[hidden]{display:none}
+#coins details{min-width:0;overflow-wrap:anywhere}
+#coins details:last-child{padding-bottom:15px;border-bottom:1px solid var(--line)}
+#group{font:inherit;background:#192f42;color:white;padding:8px;border:1px solid #385368;border-radius:8px}
+#feed{color:#ffce8f}
+#more{margin-top:12px;width:100%}
+@media(max-width:420px){.icon{display:none}}
 </style>
 <article id="setup" hidden><h2>Puls · Første oppstart</h2>
 <p>Har du brukt Puls før? Velg en nedlastet sikkerhetskopi av kun den lokale Puls-appen (.tar) eller puls.json. Filen behandles på Home Assistant Green. Bruk bare din egen kopi. Maks 8 MB.</p>
@@ -67,7 +75,7 @@ footer{font-size:12px;gap:4px}
 <button id="begin">Start med 5 000 kr</button></article>
 <main hidden id="dash">
 <header><strong><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#64e6c1"/><path d="M5 21H12L17 9L23 31L28 18L31 21H35" fill="none" stroke="#08251e" stroke-width="3" stroke-linejoin="round"/></svg>Puls</strong>
-<small>Simulering · 1.4.0</small><button disabled id="pause">Pause</button></header>
+<small>Simulering · 1.5.0</small><button disabled id="pause">Pause</button></header>
 <p id="status" role="status">Henter data …</p>
 <div class="grid">
 <article>
@@ -78,11 +86,16 @@ footer{font-size:12px;gap:4px}
 </article>
 <article><h2>Nøkkeltall</h2><div id="stats"></div></article>
 </div>
-<article><div class="row"><h2>Marked og beholdning</h2><small id="openCount"></small></div><div id="coins"></div></article>
+<article><div class="row"><h2>Markedsradar</h2><select id="group" aria-label="Filtrer markeder"><option>Alle</option><option>Åpne</option><option>Krypto</option><option>Valuta</option><option>Aksjer</option><option>Indeks</option><option>Råvarer</option></select></div>
+<p id="openCount"></p><p id="feed" hidden></p>
+<div id="coins"></div><p id="empty" hidden>Ingen instrumenter i dette utvalget.</p><button id="more" hidden>Vis alle</button>
+<details><summary>Hva betyr poengene og kursene?</summary>
+<p>Trendpoeng viser styrke og retningens stabilitet etter anslåtte kostnader. Det er ingen sannsynlighet for gevinst. Åpne posisjoner vises først. Aktuelle kjøp og short konkurrerer om samme kapital når de kan utføres.</p>
+<p>Krypto har løpende kurser. Valuta bruker daglige midtkurser. Aksjer og fond bruker justerte sluttkurser i NOK. Indekser og råvarer følges via fond. Dagssignaler kan først handles ved en senere dagskurs. Pause og stopp kan derfor ta flere dager. Kursrisiko og valutarisiko kan gi større tap enn grensene.</p></details></article>
 <article><header><h2>Systembelastning</h2><b id="mode">Måler …</b></header>
 <p id="diagnosis"></p><details><summary>Se målinger og siste belastningstopp</summary>
 <div id="metrics"></div><p id="window"></p>
-<small>Systemtallene gjelder ressursene appen kan se. Puls-CPU er prosent av én kjerne. Ved vedvarende press utsettes valutatesten. Uten posisjoner hentes kurser hvert andre minutt. Åpne posisjoner følges hvert minutt.</small></details></article>
+<small>Systemtallene gjelder ressursene appen kan se. Puls-CPU er prosent av én kjerne. Ved vedvarende press utsettes valutatesten. Uten posisjoner hentes kurser hvert andre minutt. Åpne kryptoposisjoner følges hvert minutt. Nye innganger utenfor BTC, ETH og SOL utsettes ved redusert drift.</small></details></article>
 <article><div class="row"><h2>Synkronisering</h2><small id="sync"></small></div>
 <p id="syncInfo" hidden></p></article>
 <article><h2 id="orders">Handelslogg</h2><div id="log"></div></article>
@@ -90,7 +103,7 @@ footer{font-size:12px;gap:4px}
 <details><summary>Hvordan tar Puls beslutninger?</summary><p>Normalt leses Firi-kurser hvert minutt. Hvert femte minutt lagres en måling. Etter 24 målinger vurderes retning, styrke, svingninger, spread og gebyrer per valuta. Svake og urolige signaler gir ingen nye kjøp. Ved brutt trend lukkes posisjonen.</p>
 <p>Ved oppgang brukes normalt 15–30 % av porteføljen per inngang. Ved nedgang kan 7,5–15 % reserveres til en virtuell short. Størrelsen halveres ved høy volatilitet og igjen ved minst 10 % fall fra toppen. Åpne posisjoner skaleres ikke opp. Shortverdien viser reserven med gevinst eller tap. Firi leverer kun kurser. Lån, finansiering og tvangslukking simuleres ikke.</p>
 <p>Stopp ved 5 % fall for lang eller 3,5 % stigning for short. Etter 4 % kursgevinst siktes det mot salg ved to prosentpoeng tilbakegang. Én times hvile etter avslutning. Dagstap på 5 % gir pause til neste Oslo-dag. Ved tap på 25 % fra start avsluttes testen. Grenser kan overskrides. Pause lukker posisjonene ved neste gyldige kurs.</p>
-<p>Kjøp og behold fordeler likt mellom BTC, ETH og SOL ved start. Verdiene vises før avslutningsgebyrer. Ingen ekte ordrer.</p></details>
+<p>Referansen er fortsatt ren krypto. Kjøp og behold fordeler likt mellom BTC, ETH og SOL ved start. Verdiene vises før avslutningsgebyrer. Ingen ekte ordrer.</p></details>
 </main><script>
 const el=id=>document.getElementById(id),kr=v=>v.toLocaleString('nb-NO',{minimumFractionDigits:2,maximumFractionDigits:2})+' kr',pct=v=>(100*v).toFixed(2).replace('.',',')+' %',date=t=>new Date(t*1000).toLocaleString('nb-NO',{dateStyle:'short',timeStyle:'short'})
 let paused=false
@@ -147,14 +160,31 @@ function plot(){
 }
 el('range').onclick=e=>{if(e.target.dataset.days){days=+e.target.dataset.days;plot()}}
 new ResizeObserver(plot).observe(el('graph'))
+let filterGroup='Alle',expanded=false
 function market(s){
-  const root=el('coins')
+  const root=el('coins'),radar=s.radar||{}
   const names={BTC:['₿','Bitcoin','#ffb851'],ETH:['♦','Ethereum','#a9baff'],SOL:['≋','Solana','#c7a3ff']}
-  el('openCount').textContent=Object.keys(s.pos).length+' av 3 åpne · Firi'
-  if(!Object.keys(s.price).length){root.textContent='Venter på kurser …';return}
-  if(!root.children.length)root.textContent=''
-  for(const [k,[bid,ask]] of Object.entries(s.price)){
-    const [symbol,name,tint]=names[k],p=s.pos[k]
+  const keys=Object.keys(radar).length?Object.keys(radar):Object.keys(s.price)
+  const open=Object.keys(s.pos).length
+  const valid=keys.filter(k=>s.price[k]&&!radar[k]?.stale).length
+  el('openCount').textContent=open+' åpne · '+valid+' av '+keys.length+' med kurs'
+  const missing=Object.values(s.signals).filter(v=>v==='Krever EODHD-nøkkel').length
+  const warnings=Object.keys(s.stockErrors||{}).filter(k=>radar[k]?.group!=='Valuta').length
+  el('feed').textContent=[missing?missing+' instrumenter venter på EODHD-nøkkel.':warnings?'Kursfeil for '+warnings+' instrumenter hos EODHD.':'',
+    Object.keys(s.fxErrors||{}).length?'Sjekk dagskursene fra Norges Bank.':'',
+    Object.keys(s.pos).some(k=>radar[k]?.stale)?'Åpen posisjon uten fersk kurs. Verdien kan være utdatert.':''].filter(Boolean).join(' ')
+  el('feed').hidden=!el('feed').textContent
+  const selected=keys.filter(k=>filterGroup==='Alle'||(filterGroup==='Åpne'?s.pos[k]:radar[k]?.group===filterGroup))
+  const order=k=>s.pos[k]?300:radar[k]?.stale?-1:(radar[k]?.score||0)
+  selected.sort((a,b)=>order(b)-order(a))
+  const count=expanded?selected.length:Math.max(6,open)
+  el('more').hidden=selected.length<=Math.max(6,open)
+  el('more').textContent=expanded?'Vis færre':'Vis alle ('+selected.length+')'
+  el('empty').hidden=!!selected.length
+  for(const node of root.children)node.hidden=true
+  for(const k of selected.slice(0,count)){
+    const r=radar[k]||{},p=s.pos[k],quote=s.price[k],daily=r.group&&r.group!=='Krypto'
+    const [symbol,name,tint]=names[k]||[k[0],r.name||k,daily?'#baaaff':'#64e6c1']
     let node=el('coin'+k)
     if(!node){
       node=document.createElement('details')
@@ -162,17 +192,27 @@ function market(s){
       node.innerHTML='<summary></summary><div class="row extra"></div>'
       root.append(node)
     }
+    node.hidden=false
+    node.style.order=selected.indexOf(k)
     const signal=s.signals[k]||'Avventer'
-    const value=s.values?.[k]??(p?p.qty*(p.short?2*p.entry-ask:bid):0)
+    const value=s.values?.[k]??0
+    const unit=k.endsWith('USD')?' USD':' kr'
+    const price=v=>r.group==='Valuta'||v<10?v.toLocaleString('nb-NO',{minimumFractionDigits:4,maximumFractionDigits:6})+unit:kr(v)
+    const points=r.score==null||r.stale?'—':r.score+'/100'
     node.firstChild.innerHTML='<div class="asset"><span class="icon" style="background:'+tint+'18;color:'+tint+'">'+symbol+'</span><div>'+k+'<small>'+name+'</small></div></div>'+
-      '<div class="quote">'+kr(bid)+'<small>Salgskurs</small></div>'+
+      '<div class="quote">'+(quote?price(quote[0]):'—')+'<small>'+(r.stale?'Uten fersk kurs':daily?r.date:'Salgskurs · Firi')+'</small></div>'+
       '<div class="signal">'+(p?'<b>'+signal+'</b>':signal)+'<small>'+(s.market?.[k]||'')+'</small></div>'+
-      '<div class="right">'+(p?kr(value):'—')+'<small>'+(p?.short?'Shortverdi':'Beholdning')+'</small></div>'
-    const fields=[['Kjøpskurs',kr(ask)],['Spread',pct(1-bid/ask)]]
-    if(p)fields.push(['Inngang',kr(p.entry)],['Antall',p.qty.toLocaleString('nb-NO',{maximumFractionDigits:8})],['Resultat før gebyrer',signed(value-p.qty*p.entry,kr)])
+      '<div class="right">'+(p?kr(value):points)+'<small>'+(p?(p.short?'Shortverdi':'Posisjon'):'Trendpoeng')+'</small></div>'
+    const fields=[['Kilde',daily?r.group==='Valuta'?'Norges Bank':'EODHD · justert i NOK':'Firi'],['Kostnad per side',pct(r.fee??s.fee??.007)]]
+    if(quote&&!daily)fields.push(['Kjøpskurs',price(quote[1])],['Spread',pct(1-quote[0]/quote[1])])
+    if(r.date)fields.push(['Kursdato',r.date])
+    if(s.orders?.[k])fields.push(['Neste signal',s.orders[k].side>0?'Lang':'Short'])
+    if(p)fields.push(['Trendpoeng',points],['Inngang',price(p.entry)],['Resultat før gebyrer',signed(value-p.qty*p.entry,kr)])
     node.lastChild.innerHTML=fields.map(([a,b])=>'<div><small>'+a+'</small>'+b+'</div>').join('')
   }
 }
+el('group').onchange=e=>{filterGroup=e.target.value;expanded=false;market(current)}
+el('more').onclick=()=>{expanded=!expanded;market(current)}
 function draw(s){
 el('setup').hidden=!s.setup
 el('dash').hidden=s.setup
@@ -188,7 +228,7 @@ if(s.sync){
 paused=s.paused
 el('pause').disabled=s.halt||s.daily
 el('pause').textContent=paused?'Fortsett':'Pause'
-el('status').textContent=[s.error,s.halt?'Avsluttet ved tapsgrensen':s.daily?'Dagstap nådd':paused?'Pause':s.n<24?'Samler kurser · '+s.n+'/24':'Automatisk simulering',s.ts?'Sist oppdatert '+date(s.ts):''].filter(Boolean).join(' · ')
+el('status').textContent=[s.error,s.halt?'Avsluttet ved tapsgrensen':s.daily?'Dagstap nådd':paused?'Pause':s.n<24?'Samler kryptokurser · '+s.n+'/24':'Automatisk simulering',s.ts?'Firi '+date(s.ts):''].filter(Boolean).join(' · ')
 el('total').textContent=kr(s.total)
 el('gain').textContent=signed(s.total-5000,kr)+' · '+signed(s.total/5000-1,pct)
 el('gain').style.color=s.total<5000?'#ffac93':'#61e2bf'
@@ -216,7 +256,7 @@ el('log').innerHTML=s.log.map(([t,k,a,n,f,w])=>'<section><div>'+a+' '+k+'<br><sm
 async function refresh(action){
 try{if(action){let r=await fetch(action,{method:'POST',headers:{'X-Puls':'1'}});if(!r.ok)throw Error()}
 draw(await (await fetch('state')).json())}catch{el('mode').textContent='Frakoblet';el('status').textContent='Ingen kontakt med appen. Tallene kan være gamle.';el('pause').disabled=true}}
-el('pause').onclick=()=>{if(paused||confirm('Lukke virtuelle posisjoner ved neste kursoppdatering og sette boten på pause?'))refresh(paused?'resume':'pause')}
+el('pause').onclick=()=>{if(paused||confirm('Lukke virtuelle posisjoner ved neste gyldige kurs per marked (kan ta flere dager) og sette boten på pause?'))refresh(paused?'resume':'pause')}
 async function begin(file){
 el('msg').textContent='Starter …'
 try{
