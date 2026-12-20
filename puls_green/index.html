@@ -8,25 +8,42 @@
 <button id="restore">Importer og fortsett</button>
 <p>Du kan også starte en ny simulering. Import er bare mulig før første oppstart.</p>
 <button id="begin">Start med 5 000 kr</button></article>
-<main hidden id="dash"><header><strong><em>∿</em> Puls</strong><small>SIMULERING · 1.2.0</small></header><p id="status">Henter data …</p>
+<main hidden id="dash"><header><strong><em>∿</em> Puls</strong><small>SIMULERING · 1.2.1</small></header><p id="status">Henter data …</p>
 <article><small>Portefølje · start 5 000 kr</small><h1 id="total">—</h1><b id="gain"></b>
 <svg viewBox="0 0 600 164" id="graph" aria-label="Utvikling siste 30 dager"></svg>
 <footer><small><em>● Strategi</em> · inntil 30 dager</small><small style="color:#b2acff" id="bench"></small></footer>
 <section id="stats"></section></article>
+<article><header><h2>Systembelastning</h2><b id="mode">Måler …</b></header>
+<p id="diagnosis"></p><details><summary>Se målinger og siste belastningstopp</summary>
+<div id="metrics"></div><p id="window"></p>
+<small>Systemtallene gjelder ressursene appen kan se. Puls-CPU er prosent av én kjerne. Ved vedvarende press utsettes valutatesten. Uten posisjoner hentes kurser hvert andre minutt. Åpne posisjoner følges hvert minutt.</small></details></article>
 <header><h2>Marked og beholdning</h2><button disabled id="pause">Pause</button></header><div id="coins"></div>
 <article><h2 id="orders">Handelslogg</h2><div id="log"></div></article>
 <article><h2>Valuta · separat historisk test</h2><div id="fx"></div><p>Norges Bank · daglige midtkurser. Simulert handel ved neste kurs, 0,10 % per side. Ingen påvirkning på porteføljen. Ingen finansieringskostnader.</p></article>
-<details><summary>Hvordan tar Puls beslutninger?</summary><p>Hvert minutt leses Firi-kurser. Hvert femte minutt lagres en måling. Etter 24 målinger vurderes retning, styrke, svingninger, spread og gebyrer per valuta. Svake og urolige signaler gir ingen nye kjøp. Ved brutt trend lukkes posisjonen.</p>
+<details><summary>Hvordan tar Puls beslutninger?</summary><p>Normalt leses Firi-kurser hvert minutt. Hvert femte minutt lagres en måling. Etter 24 målinger vurderes retning, styrke, svingninger, spread og gebyrer per valuta. Svake og urolige signaler gir ingen nye kjøp. Ved brutt trend lukkes posisjonen.</p>
 <p>Ved oppgang brukes normalt 15–30 % av porteføljen per inngang. Ved nedgang kan 7,5–15 % reserveres til en virtuell short. Størrelsen halveres ved høy volatilitet og igjen ved minst 10 % fall fra toppen. Åpne posisjoner skaleres ikke opp. Shortverdien viser reserven med gevinst eller tap. Firi leverer kun kurser. Lån, finansiering og tvangslukking simuleres ikke.</p>
 <p>Stopp ved 5 % fall for lang eller 3,5 % stigning for short. Etter 4 % kursgevinst siktes det mot salg ved to prosentpoeng tilbakegang. Én times hvile etter avslutning. Dagstap på 5 % gir pause til neste Oslo-dag. Ved tap på 25 % fra start avsluttes testen. Grenser kan overskrides. Pause lukker posisjonene ved neste gyldige kurs.</p>
 <p>Kjøp og behold fordeler likt mellom BTC, ETH og SOL ved start. Verdiene vises før avslutningsgebyrer. Ingen ekte ordrer.</p></details>
 </main><script>
 const el=id=>document.getElementById(id),kr=v=>v.toLocaleString('nb-NO',{minimumFractionDigits:2,maximumFractionDigits:2})+' kr',pct=v=>(100*v).toFixed(2).replace('.',',')+' %',date=t=>new Date(t*1000).toLocaleString('nb-NO',{dateStyle:'short',timeStyle:'short'})
 let paused=false
+function health(h){
+const mode=el('mode')
+if(!h?.at){mode.textContent='Venter på målinger';return}
+const stale=Date.now()/1000-h.at>150
+const partial=Object.values(h.current).includes(null)
+mode.textContent=stale?'Gamle målinger':h.reasons.length?'Redusert drift':h.count===1?'Første måling':partial?'Mangler målinger':'Normal drift'
+mode.style.color=stale||partial||h.reasons.length?'#ffce8f':'#61e2bf'
+const fmt=(v,u)=>v==null?'—':v.toLocaleString('nb-NO',{maximumFractionDigits:2})+' '+u
+el('diagnosis').textContent=[...h.reasons,'System-CPU '+fmt(h.current.cpu,'%'),'Tilgjengelig '+fmt(h.current.available,'MiB')].join(' · ')
+el('metrics').innerHTML=[['cpu','System-CPU','%','Maks'],['available','Tilgjengelig minne','MiB','Min'],['process','Puls-CPU','%','Maks'],['rss','Puls-minne','MiB','Maks'],['disk','Ledig på datadisken','GiB','Min']].map(([k,name,u,op])=>'<section><div>'+name+'<br><small>'+op+' '+fmt(h.extremes[k],u)+'</small></div><b>'+fmt(h.current[k],u)+'</b></section>').join('')
+el('window').textContent='Fra '+date(h.since)+' til '+date(h.at)+' · inntil 24 timer i minnet.'+(h.last?' Siste belastningsvarsel siden oppstart '+date(h.last):'')
+}
 function draw(s){
 el('setup').hidden=!s.setup
 el('dash').hidden=s.setup
 if(s.setup)return
+health(s.health)
 paused=s.paused
 el('pause').disabled=s.halt||s.daily
 el('pause').textContent=paused?'Fortsett':'Pause'
@@ -45,7 +62,7 @@ el('log').innerHTML=s.log.map(([t,k,a,n,f,w])=>'<section><div>'+a+' '+k+'<br><sm
 }
 async function refresh(action){
 try{if(action){let r=await fetch(action,{method:'POST',headers:{'X-Puls':'1'}});if(!r.ok)throw Error()}
-draw(await (await fetch('state')).json())}catch{el('status').textContent='Ingen kontakt med appen. Tallene kan være gamle.';el('pause').disabled=true}}
+draw(await (await fetch('state')).json())}catch{el('mode').textContent='Frakoblet';el('status').textContent='Ingen kontakt med appen. Tallene kan være gamle.';el('pause').disabled=true}}
 el('pause').onclick=()=>{if(paused||confirm('Lukke virtuelle posisjoner ved neste kursoppdatering og sette boten på pause?'))refresh(paused?'resume':'pause')}
 async function begin(file){
 el('msg').textContent='Starter …'

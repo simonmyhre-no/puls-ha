@@ -1,3 +1,7 @@
+# 1.2.1
+- Lokal måling av CPU, minne og disk med inntil 24 timers oversikt.
+- Redusert arbeid ved vedvarende belastning. Ingen nye tilganger.
+
 # 1.2.0
 - Simulerte shortposisjoner, variabel posisjonsstørrelse og automatisk klassifisering av markedet.
 - Separat historisk valutamodell for USD/NOK og EUR/NOK.

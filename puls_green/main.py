@@ -2,6 +2,7 @@ import json,time,math,threading,urllib.request,statistics
 from datetime import datetime
 from migration import LIMIT, unpack, validate
 import tarfile
+from health import monitor
 from strategy import assess,fx_data
 fx={}
 def refresh_fx():
@@ -9,6 +10,9 @@ def refresh_fx():
     ready.wait()
     while True:
         try:
+            if monitor.reduced():
+                time.sleep(60)
+                continue
             fx=fx_data()
             time.sleep(21600)
         except Exception as exc:
@@ -151,6 +155,13 @@ def initialize(data):
         state=new
         ready.set()
 
+def poll_interval(s, reduced):
+    # Always check open positions and pending exits every minute.
+    if not reduced or s['pos'] or not s['samples']:
+        return 60
+    # Keep the five-minute sampling cadence (120 + 120 + 60).
+    return 60 if s['ts']-s['samples'][-1][0] >= 235 else 120
+
 def poll():
     global error
     ready.wait()
@@ -163,7 +174,7 @@ def poll():
         except Exception as e:
             print(type(e).__name__,str(e))
             error='Oppdatering feilet. Handel venter på nye kurser. Se apploggen.'
-        time.sleep(max(1,60-(time.monotonic()-start)))
+        time.sleep(max(1,poll_interval(state,monitor.reduced())-(time.monotonic()-start)))
 
 class Handler(BaseHTTPRequestHandler):
     def allowed(self):
@@ -179,7 +190,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/': return self.reply(Path('index.html').read_bytes(),'text/html')
         if self.path!='/state': return self.send_error(404)
         with lock:
-            x=dict(state,fx=fx,setup=not ready.is_set(),error=error,n=len(state['samples']))
+            x=dict(state,health=monitor.report,fx=fx,setup=not ready.is_set(),error=error,n=len(state['samples']))
             del x['samples']
         self.reply(json.dumps(x).encode(),'application/json')
     def do_POST(self):
@@ -204,6 +215,7 @@ if __name__=='__main__':
     state=json.loads(FILE.read_text()) if FILE.exists() else fresh()
     if FILE.exists(): ready.set()
     fee=float(json.loads(Path('/data/options.json').read_text())['fee_percent'])/100
+    threading.Thread(target=monitor.run,daemon=True).start()
     threading.Thread(target=refresh_fx,daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0',8099),Handler).serve_forever()

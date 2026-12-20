@@ -15,3 +15,19 @@ Stopp ved ugunstig kursbevegelse på 5 % for lang eller 3,5 % for short. Etter 4
 Norges Banks indikative dagskurser for USD og EUR i NOK oppdateres hver sjette time. Hvert par testes separat med 120 observasjoner, 24 til oppvarming. Trendregelen bruker dagsdata. Neste midtkurs brukes for simulert inngang eller utgang. Kostnad er antatt 0,10 % hver vei. Ingen finansiering, intradagstopp eller porteføljegrenser. Lukking ved trendbrudd eller sluttdato. Sammenligningen investerer 100 % ved første mulige inngang og bruker samme kostnader. Risikoen er dermed forskjellig. Ingen valutatest inngår i de 5 000 kronene.
 
 Kilde: [Norges Bank](https://www.norges-bank.no/tema/statistikk/Valutakurser/). Historiske resultater er ingen garanti for fremtidig avkastning.
+
+## Lokal belastningsmåling fra 1.2.1
+
+Hvert minutt leser Puls CPU fra /proc/stat og tilgjengelig RAM fra /proc/meminfo slik de er synlige i appen. Det er ikke en direkte måling av Home Assistant Core. Prosessmålingene viser Puls sin CPU-tid som prosent av én kjerne og resident minne. Disk viser ledig plass på filsystemet for /data. Manglende målinger vises som strek. Målingene beholdes kun i minnet i opptil 24 timer og tømmes ved omstart. Overganger logges lokalt, uten pushvarsler eller ekstern rapportering.
+
+Tre målinger på rad over en grense utsetter valutatesten og senker oppdateringsfrekvensen når det ikke er åpne posisjoner. Intervallene blir da 120, 120 og 60 sekunder for å beholde femminuttsmålingene. Det kan føre til senere innganger. Ingen posisjoner lukkes på grunn av belastning alene. Fem målinger i normalområdet for utløste grenser gjenoppretter vanlig drift.
+
+| Måling | Redusert drift | Normal igjen |
+|---|---:|---:|
+| System-CPU | ≥85 % | ≤70 % |
+| Tilgjengelig RAM | ≤400 MiB | ≥600 MiB |
+| Puls-CPU | ≥10 % | ≤5 % |
+| Puls-minne | ≥128 MiB | ≤96 MiB |
+| Ledig disk | ≤1 GiB | ≥1,5 GiB |
+
+Dette er forsiktige innstillinger for Puls, ingen garanti eller harde ressursgrenser. Appen kan ikke overvåke systemet hvis den selv stopper.
