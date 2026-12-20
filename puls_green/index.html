@@ -1,0 +1,55 @@
+<!doctype html><html lang="no"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Puls</title>
+<style>
+*{box-sizing:border-box}body{background:#09131d;color:#edf5fe;font:15px system-ui;margin:auto;max-width:780px;padding:16px;font-variant-numeric:tabular-nums}header,section,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}article{background:#112333;border:1px solid #223a4c;border-radius:19px;margin:16px 0;padding:18px}small,summary,p{font-size:13px;color:#aec5d5;line-height:1.6}b,em{color:#61e2bf;font-style:normal}strong{font-size:23px}h1{margin:3px 0;font-size:36px;letter-spacing:-1px}h2{font-size:17px;margin:0}button{background:#a6e8d9;border:0;border-radius:12px;padding:12px;color:#052824;font-weight:650}button:disabled{opacity:.5}section{border-top:1px solid #294051;margin-top:14px;padding-top:14px}#status{color:#ffce8f}svg{width:100%;margin:12px 0}summary{cursor:pointer}#log{max-height:350px;overflow:auto}
+</style>
+<article id="setup" hidden><h2>Puls · Første oppstart</h2>
+<p>Har du brukt Puls før? Velg en nedlastet sikkerhetskopi av kun den lokale Puls-appen (.tar) eller puls.json. Filen behandles på Home Assistant Green. Bruk bare din egen kopi. Maks 8 MB.</p>
+<input type="file" id="backup" style="max-width:100%"><p id="msg"></p>
+<button id="restore">Importer og fortsett</button>
+<p>Du kan også starte en ny simulering. Import er bare mulig før første oppstart.</p>
+<button id="begin">Start med 5 000 kr</button></article>
+<main hidden id="dash"><header><strong><em>∿</em> Puls</strong><small>SIMULERING · NOK</small></header><p id="status">Henter data …</p>
+<article><small>Portefølje · start 5 000 kr</small><h1 id="total">—</h1><b id="gain"></b>
+<svg viewBox="0 0 600 164" id="graph" aria-label="Utvikling siste 30 dager"></svg>
+<footer><small><em>● Strategi</em> · inntil 30 dager</small><small style="color:#b2acff" id="bench"></small></footer>
+<section id="stats"></section></article>
+<header><h2>Marked og beholdning</h2><button disabled id="pause">Pause</button></header><div id="coins"></div>
+<article><h2 id="orders">Handelslogg</h2><div id="log"></div></article>
+<details><summary>Hvordan handler Puls?</summary><p>Firi leverer offentlige kurser hvert minutt når tilkoblingen fungerer. Boten samler 24 målinger med fem minutters mellomrom. Den kjøper når snittet av de siste seks er over 0,5 % høyere enn snittet av alle 24 og spreaden er under 3,5 %. Det kan gå lenge uten handler.</p><p>Inntil 30 % per kjøp uten lån. Salg ved negativ trend under −0,3 % eller minst 5 % kursfall fra kjøpspris. Én times hvile etter salg. Ved 5 % dagstap stanses handelen til neste dag. Ved 25 % tap fra start stoppes forsøket permanent. Pause selger virtuelle posisjoner ved neste oppdatering. Grenser kan overskrides.</p><p>Kjøp og behold fordeler likt på tre valutaer ved oppstart. Begge porteføljer verdsettes til kjøpers bud før eventuelle salgsgebyrer. Referansen starter derfor ofte under 5 000 kr. Ingen ekte ordrer.</p></details>
+</main><script>
+const el=id=>document.getElementById(id),kr=v=>v.toLocaleString('nb-NO',{minimumFractionDigits:2,maximumFractionDigits:2})+' kr',pct=v=>(100*v).toFixed(2).replace('.',',')+' %',date=t=>new Date(t*1000).toLocaleString('nb-NO',{dateStyle:'short',timeStyle:'short'})
+let paused=false
+function draw(s){
+el('setup').hidden=!s.setup
+el('dash').hidden=s.setup
+if(s.setup)return
+paused=s.paused
+el('pause').disabled=s.halt||s.daily
+el('pause').textContent=paused?'Fortsett':'Pause'
+el('status').textContent=[s.error,s.halt?'Avsluttet ved tapsgrensen':s.daily?'Dagstap nådd':paused?'Pause':s.n<24?'Samler kurser · '+s.n+'/24':'Automatisk simulering',s.ts?'Sist oppdatert '+date(s.ts):''].filter(Boolean).join(' · ')
+el('total').textContent=kr(s.total)
+el('gain').textContent=kr(s.total-5000)+'  /  '+pct(s.total/5000-1)
+el('gain').style.color=s.total<5000?'#ffac93':'#61e2bf'
+el('bench').textContent='● Kjøp og behold '+kr(s.bench)
+el('stats').innerHTML=[['Kontanter',kr(s.cash)],['Gebyrer',kr(s.fees)],['Største fall',pct(s.dd)]].map(([a,b])=>'<div><small>'+a+'</small><br>'+b+'</div>').join('')
+let h=s.hist.concat([[s.ts,s.total,s.bench]]),v=h.flatMap(r=>r.slice(1)),lo=Math.min(5000,...v)-10,hi=Math.max(5000,...v)+10,y=x=>155-145*(x-lo)/(hi-lo)
+el('graph').innerHTML='<path stroke="#5d7286" stroke-dasharray="4 6" d="M0 '+y(5000)+'h600"/>'+[2,1].map(i=>'<polyline stroke="'+(i===1?'#61e2bf':'#b2acff')+'" fill="none" stroke-width="3" points="'+h.map((r,j)=>j*598/Math.max(1,h.length-1)+','+y(r[i])).join(' ')+'"/>').join('')
+el('coins').innerHTML=Object.entries(s.price).map(([k,[bid,ask]])=>'<section><div><b>'+k+'</b> · '+s.signals[k]+'<br><small>Kjøp '+kr(ask)+' · Selg '+kr(bid)+'</small></div><div>'+kr((s.pos[k]?.qty||0)*bid)+'<br><small>Spread '+pct(1-bid/ask)+'</small></div></section>').join('')
+el('orders').textContent='Handelslogg · '+s.count
+el('log').innerHTML=s.log.map(([t,k,a,n,f,w])=>'<section><div>'+a+' '+k+'<br><small>'+date(t)+' · '+w+'</small></div><div>'+kr(n)+'<br><small>Gebyr '+kr(f)+'</small></div></section>').join('')||'<p>Ingen handler ennå.</p>'
+}
+async function refresh(action){
+try{if(action){let r=await fetch(action,{method:'POST',headers:{'X-Puls':'1'}});if(!r.ok)throw Error()}
+draw(await (await fetch('state')).json())}catch{el('status').textContent='Ingen kontakt med appen. Tallene kan være gamle.';el('pause').disabled=true}}
+el('pause').onclick=()=>{if(paused||confirm('Selge virtuelle posisjoner ved neste kursoppdatering og sette boten på pause?'))refresh(paused?'resume':'pause')}
+async function begin(file){
+el('msg').textContent='Starter …'
+try{
+const res=await fetch(file?'import':'begin',{method:'POST',headers:{'X-Puls':'1'},body:file||null})
+if(!res.ok)throw Error()
+await refresh()
+}catch{el('msg').textContent='Kunne ikke starte. Sjekk at du valgte en nedlastet Puls-kopi, eller pakk ut puls.json og prøv igjen.'}}
+el('restore').onclick=()=>{let file=el('backup').files[0];if(file&&file.size&&file.size<=8388608)begin(file);else el('msg').textContent='Velg en fil på inntil 8 MB.'}
+el('begin').onclick=()=>{if(confirm('Starte uten historikk? Import lukkes for denne installasjonen.'))begin(null)}
+refresh();setInterval(()=>refresh(),15000)
+</script></html>

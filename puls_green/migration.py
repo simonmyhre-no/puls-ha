@@ -1,0 +1,64 @@
+"""Read a bounded Puls-only backup, without extracting files to disk."""
+import io
+import json
+import math
+import re
+import tarfile
+import time
+
+LIMIT = 8 * 1024 * 1024
+COINS = {'BTC','ETH','SOL'}
+
+def require(ok):
+    if not ok:
+        raise ValueError('Ugyldig Puls-fil')
+
+def unpack(data, depth=0):
+    if data.lstrip().startswith(b'{'):
+        require(len(data) <= 1024*1024)
+        return json.loads(data)
+    require(depth < 2)
+    with tarfile.open(fileobj=io.BytesIO(data), mode='r:*') as archive:
+        for i, item in enumerate(archive):
+            require(i < 256 and item.offset_data + item.size <= 32*1024*1024)
+            name = item.name.split('/')[-1]
+            if item.isfile() and (name == 'puls.json' or re.fullmatch(r'local_puls_green\.tar(\.gz)?',name)):
+                require(0 < item.size <= LIMIT)
+                return unpack(archive.extractfile(item).read(), depth+1)
+    raise ValueError('Mangler Puls-data')
+
+def validate(s, template):
+    def num(v):
+        require(type(v) in (float,int) and 0<=v<1e16 and math.isfinite(v))
+    def numbers(values):
+        for v in values: num(v)
+    require(set(template)<=set(s)<=set(template)|{'opening','fee'})
+    for k,v in template.items():
+        if type(v) is int: num(s[k])
+        else: require(type(s[k]) is type(v))
+    require(0<s['start']<=s['ts']<=time.time()+180 and s['peak']>=5000)
+    require(re.fullmatch(r'\d{4}-\d{2}-\d{2}',s['day']))
+    numbers([s['opening'],s['fee']])
+    require(s['fee']<=.05 and type(s['count']) is int)
+    for k in ['base','price','signals']: require(set(s[k])==COINS)
+    for k in ['pos','cool']: require(set(s[k])<=COINS)
+    numbers(s['base'].values())
+    numbers(s['cool'].values())
+    for x in s['pos'].values():
+        require(set(x)=={'qty','entry'})
+        numbers(x.values())
+    for bid,ask in s['price'].values():
+        numbers([bid,ask])
+        require(0<bid<=ask)
+    require(len(s['samples'])<=24 and len(s['hist'])<=2880 and len(s['log'])<=100)
+    for t,p in s['samples']:
+        num(t)
+        require(set(p)==COINS)
+        numbers(p.values())
+        require(min(p.values())>0)
+    for t,a,b in s['hist']: numbers([t,a,b])
+    for t,k,action,n,f,why in s['log']:
+        numbers([t,n,f])
+        require(k in COINS and action in ('Kjøp','Salg') and re.fullmatch(r'[ a-zA-ZæøåÆØÅ]{1,64}',why))
+    s['signals']={k:'Venter på kurs' for k in COINS}
+    return s

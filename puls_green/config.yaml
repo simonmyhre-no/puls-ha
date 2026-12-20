@@ -1,0 +1,14 @@
+name: Puls (GitHub)
+version: "1.1.0"
+slug: puls_green
+description: Simulert kryptohandel i NOK med offentlige kurser fra Firi
+arch: [aarch64, amd64]
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:chart-timeline-variant
+options:
+  fee_percent: 0.7
+schema:
+  fee_percent: "float(0,5)"
