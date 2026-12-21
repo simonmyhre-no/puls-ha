@@ -1,3 +1,7 @@
+# 1.5.1
+- Handelsloggen ligger over Markedsradar. Trykk på en hendelse for å se årsak, plan og gebyrer.
+- Avsluttede handler viser resultat etter begge gebyrer når åpningen finnes i loggen. Ingen endring i handelsregler eller lagrede data.
+
 # 1.5.0
 - Markedsradar med inntil 27 instrumenter og felles simulert kapital. Krypto og fire valutapar kan brukes uten ny nøkkel.
 - Valgfri eodhd_token for daglige aksje- og fondskurser. Se Dokumentasjon før aktivering.
