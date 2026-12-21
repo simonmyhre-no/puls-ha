@@ -99,6 +99,7 @@ def observation(k,series,t,previous=None):
     regime,side,weight=assess(prices,friction)
     old=previous.get('date') if previous else None
     return dict(date=days[-1], mid=prices[-1], regime=regime, side=side, weight=weight,
+                prices=prices, adjustments={d:series[d] for d in (previous or {}).get('dates',[]) if d in series},
                 score=rank(prices,friction), prior=series.get(old), prior_date=old)
 
 
@@ -122,6 +123,8 @@ def daily_worker(ready, get_state, update, reduced, token, wait, clock, publish_
             s=get_state()
             now=datetime.fromtimestamp(clock(),timezone.utc)
             old={k:{'date':d} for k,d in s.get('seen',{}).items()}
+            for k,d in s.get('shadow',{}).get('seen',{}).items():
+                old.setdefault(k,{'date':d})['dates']=[d]
             rates=currencies()
             batch={}
             errors={}
@@ -140,8 +143,9 @@ def daily_worker(ready, get_state, update, reduced, token, wait, clock, publish_
             if token and (due(now) or not s.get('stockDay')) and s.get('stockDay')!=str(now.date()):
                 # Reserve each call before I/O, including unsuccessful requests and restarts.
                 results={}
-                for k in sorted(EQUITY,key=lambda j:j not in get_state()['pos']):
-                    if reduced() and k not in get_state()['pos']:
+                held=set(get_state()['pos']) | set(get_state().get('shadow',{}).get('pos',{}))
+                for k in sorted(EQUITY,key=lambda j:j not in held):
+                    if reduced() and k not in held:
                         continue
                     if get_state().get('requested',{}).get(k)==str(now.date()):
                         continue

@@ -1,3 +1,8 @@
+# 1.6.0
+- Trend, Rekyl, Utbrudd og Momentum deler hovedporteføljen. Størrelsen på nye handler tilpasses gradvis etter realiserte resultater.
+- Sammenlign med den opprinnelige trendstrategien fra oppdateringstidspunktet. Se nettoavkastning, kapitalbruk, handler, gebyrer, største fall og andel av oppgangen.
+- Handelsloggen viser strategiens plan. Eksisterende posisjoner, historikk og kostnadsgrenser beholdes ved vanlig oppdatering. Ingen nye API-kall eller nøkler.
+
 # 1.5.1
 - Handelsloggen ligger over Markedsradar. Trykk på en hendelse for å se årsak, plan og gebyrer.
 - Avsluttede handler viser resultat etter begge gebyrer når åpningen finnes i loggen. Ingen endring i handelsregler eller lagrede data.

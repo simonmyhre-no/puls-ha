@@ -46,3 +46,53 @@ def fx_test(series):
     return dict(start=dates[24],end=dates[-1],result=balance-1,hold=x[-1]/x[24]*.999/1.001-1,
                 trades=trades,regime=regime,weight=side*w)
 
+
+
+def alternatives(prices, friction):
+    """Return eligible setups and independent holding directions."""
+    if len(prices)<24:
+        return {}, {}
+    x=prices[-24:]
+    last=x[-1]
+    center=fmean(x[:-3])
+    step=last/x[-2]-1
+    impulse=last/x[-5]-1
+    mean_side=(last<center)-(last>center)
+    hold={'Rekyl':mean_side,
+          'Utbrudd':(last>fmean(x[-8:]))-(last<fmean(x[-8:])),
+          'Momentum':(last>x[-4])-(last<x[-4])}
+    choices={}
+    # Require room back to the mean and a first reversal.
+    if mean_side*step>.001 and abs(center/last-1)>max(.01,1.5*friction,1.5*pstdev(x[:-3])/center):
+        choices['Rekyl']=mean_side
+    direction=1 if impulse>0 else -1
+    boundary=max(x[:-1]) if direction>0 else min(x[:-1])
+    if direction*(last/boundary-1)>.002 and abs(impulse)>max(.012,1.5*friction):
+        choices['Utbrudd']=direction
+    if abs(impulse)>max(.008,1.25*friction) and all(direction*(b-a)>0 for a,b in zip(x[-5:],x[-4:])):
+        choices['Momentum']=direction
+    return choices,hold
+
+
+def scale(stats,name):
+    recent=stats.get(name,[])
+    if len(recent)<10:
+        return 1
+    return max(.75,min(1.25,1+10*fmean(recent)))
+
+
+def select(prices,friction,regime,side,weight,stats):
+    choices,hold=alternatives(prices,friction)
+    if regime=='Urolig' or not choices:
+        return 'Trend',side,weight,hold
+    # Preserve established trends, rank supplementary setups by realised results.
+    if weight:
+        choices={'Trend':side,**choices}
+    name=max(choices,key=lambda key:scale(stats,key))
+    if name=='Trend':
+        return name,side,weight,hold
+    direction=choices[name]
+    size=.10 if direction>0 else .05
+    if pstdev(b/a-1 for a,b in zip(prices,prices[1:]))>.006:
+        size*=.5
+    return name,direction,size,hold

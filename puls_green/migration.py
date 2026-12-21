@@ -36,7 +36,7 @@ def validate(s, template):
     s.pop('market',None)
     s.pop('values',None)
     # Discard cached data and pending entries on restore. Rebuild labels from trusted feeds.
-    for key in ('radar','orders','stockErrors','fxErrors','stockDay','requested'):
+    for key in ('shadow','comparison','results','radar','orders','stockErrors','fxErrors','stockDay','requested'):
         s.pop(key,None)
     from datetime import date
     require(isinstance(s.get('seen',{}),dict) and isinstance(s.get('exitAfter',{}),dict))
@@ -61,7 +61,11 @@ def validate(s, template):
     numbers(s['base'].values())
     numbers(s['cool'].values())
     for x in s['pos'].values():
-        require({'qty','entry'}<=set(x)<={'qty','entry','short','best'})
+        require({'qty','entry'}<=set(x)<={'qty','entry','short','best','model','budget'})
+        if 'model' in x or 'budget' in x:
+            require(x.get('model') in ('Trend','Rekyl','Utbrudd','Momentum'))
+            num(x['budget'])
+            require(x['budget']>0)
         require(type(x.get('short',False)) is bool and x['entry']>0)
         numbers([x['qty'],x['entry'],x.get('best',0)])
     for bid,ask in s['price'].values():

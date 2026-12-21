@@ -87,7 +87,7 @@ footer{font-size:12px;gap:4px}
 <button id="begin">Start med 5 000 kr</button></article>
 <main hidden id="dash">
 <header><strong><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#64e6c1"/><path d="M5 21H12L17 9L23 31L28 18L31 21H35" fill="none" stroke="#08251e" stroke-width="3" stroke-linejoin="round"/></svg>Puls</strong>
-<small>Simulering · 1.5.1</small><button disabled id="pause">Pause</button></header>
+<small>Simulering · 1.6.0</small><button disabled id="pause">Pause</button></header>
 <p id="status" role="status">Henter data …</p>
 <div class="grid">
 <article>
@@ -106,6 +106,14 @@ footer{font-size:12px;gap:4px}
 <details><summary>Hva betyr poengene og kursene?</summary>
 <p>Trendpoeng viser styrke og retningens stabilitet etter anslåtte kostnader. Det er ingen sannsynlighet for gevinst. Åpne posisjoner vises først. Aktuelle kjøp og short konkurrerer om samme kapital når de kan utføres.</p>
 <p>Krypto har løpende kurser. Valuta bruker daglige midtkurser. Aksjer og fond bruker justerte sluttkurser i NOK. Indekser og råvarer følges via fond. Dagssignaler kan først handles ved en senere dagskurs. Pause og stopp kan derfor ta flere dager. Kursrisiko og valutarisiko kan gi større tap enn grensene.</p></details></article>
+<article id="comparison" hidden>
+<header><h2>Flere strategier mot trend</h2><b id="lead"></b></header>
+<p id="period"></p>
+<div id="compareRows"></div>
+<details><summary>Hva måler vi?</summary>
+<p>Begge startet med samme penger og posisjoner. Trend følger reglene fra 1.5.1 på de samme kursene. Vi trekker fra påløpte gebyrer. Handler teller både åpninger og lukkinger.</p>
+<p>Oppgang fanget sammenligner summen av dagsavkastningene på dager da kjøp og behold steg. Første deldag utelates. En strek betyr at det mangler en avsluttet oppgangsdag.</p>
+<p id="recent"></p></details></article>
 <article><header><h2>Systembelastning</h2><b id="mode">Måler …</b></header>
 <p id="diagnosis"></p><details><summary>Se målinger og siste belastningstopp</summary>
 <div id="metrics"></div><p id="window"></p>
@@ -113,10 +121,10 @@ footer{font-size:12px;gap:4px}
 <article><div class="row"><h2>Synkronisering</h2><small id="sync"></small></div>
 <p id="syncInfo" hidden></p></article>
 <article><h2>Valuta · separat historisk test</h2><div id="fx"></div><p>Norges Bank · daglige midtkurser. Simulert handel ved neste kurs, 0,10 % per side. Ingen påvirkning på porteføljen. Ingen finansieringskostnader.</p></article>
-<details><summary>Hvordan tar Puls beslutninger?</summary><p>Normalt leses Firi-kurser hvert minutt. Hvert femte minutt lagres en måling. Etter 24 målinger vurderes retning, styrke, svingninger, spread og gebyrer per valuta. Svake og urolige signaler gir ingen nye kjøp. Ved brutt trend lukkes posisjonen.</p>
-<p>Ved oppgang brukes normalt 15–30 % av porteføljen per inngang. Ved nedgang kan 7,5–15 % reserveres til en virtuell short. Størrelsen halveres ved høy volatilitet og igjen ved minst 10 % fall fra toppen. Åpne posisjoner skaleres ikke opp. Shortverdien viser reserven med gevinst eller tap. Firi leverer kun kurser. Lån, finansiering og tvangslukking simuleres ikke.</p>
+<details><summary>Hvordan tar Puls beslutninger?</summary><p>Normalt leses Firi-kurser hvert minutt. Hvert femte minutt lagres en måling. Etter 24 målinger vurderes retning, styrke, svingninger, spread og gebyrer per valuta. Svake og urolige signaler gir ingen nye kjøp. Trend følger retningen over 24 målinger. Rekyl ser etter en vending mot snittet, Utbrudd ser etter en ny topp eller bunn og Momentum følger fire sammenhengende bevegelser. Bare én strategi kan eie et instrument om gangen.</p>
+<p>De tre nye strategiene starter med 10 % for kjøp eller 5 % for short. Etter ti avsluttede handler per strategi kan rammen justeres med inntil en fjerdedel opp eller ned. Trend bruker normalt 15–30 % av porteføljen per inngang. Ved nedgang kan 7,5–15 % reserveres til en virtuell short. Størrelsen halveres ved høy volatilitet og igjen ved minst 10 % fall fra toppen. Åpne posisjoner skaleres ikke opp. Shortverdien viser reserven med gevinst eller tap. Firi leverer kun kurser. Lån, finansiering og tvangslukking simuleres ikke.</p>
 <p>Stopp ved 5 % fall for lang eller 3,5 % stigning for short. Etter 4 % kursgevinst siktes det mot salg ved to prosentpoeng tilbakegang. Én times hvile etter avslutning. Dagstap på 5 % gir pause til neste Oslo-dag. Ved tap på 25 % fra start avsluttes testen. Grenser kan overskrides. Pause lukker posisjonene ved neste gyldige kurs.</p>
-<p>Referansen er fortsatt ren krypto. Kjøp og behold fordeler likt mellom BTC, ETH og SOL ved start. Verdiene vises før avslutningsgebyrer. Ingen ekte ordrer.</p></details>
+<p>Grafen sammenligner med krypto. Kjøp og behold fordeler likt mellom BTC, ETH og SOL ved start. Verdiene vises før avslutningsgebyrer. Ingen ekte ordrer.</p></details>
 </main><script>
 const el=id=>document.getElementById(id),kr=v=>v.toLocaleString('nb-NO',{minimumFractionDigits:2,maximumFractionDigits:2})+' kr',pct=v=>(100*v).toFixed(2).replace('.',',')+' %',date=t=>new Date(t*1000).toLocaleString('nb-NO',{dateStyle:'short',timeStyle:'short'})
 let paused=false
@@ -227,6 +235,7 @@ function market(s){
 el('group').onchange=e=>{filterGroup=e.target.value;expanded=false;market(current)}
 el('more').onclick=()=>{expanded=!expanded;market(current)}
 const exits={
+  'Signal utløpt':'Vilkåret for å beholde posisjonen var ikke lenger oppfylt.',
   'Trend brutt':'Kursene viste ikke lenger den samme trenden.',
   'Stopp ved tap':'Tapet nådde eller passerte stoppgrensen.',
   'Sikring av gevinst':'Avkastningen falt minst 2 prosentpoeng fra toppen etter å ha nådd minst 4 %.',
@@ -244,7 +253,14 @@ function tradeInfo(log,i){
   const limit=signal.match(/ramme (\d+(?:\.\d+)?) *%/)
   const trend=daily||/^(Stigende|Fallende)/.test(signal)
   const direction=short?'nedgang':'oppgang'
-  const reason=trend?(daily?'Dagskursene':'Kursene')+' viste en tydelig '+direction+'.'+
+  const model=signal.match(/· (Rekyl|Utbrudd|Momentum) ·/)?.[1]
+  const setup={
+    Rekyl:['Kursen snudde etter et stort avvik fra snittet.','Puls avslutter når kursen når eller passerer det bevegelige snittet.'],
+    Utbrudd:['Kursen brøt ut av det siste handelsintervallet.','Puls avslutter når kursen ikke lenger er på riktig side av snittet for åtte målinger.'],
+    Momentum:['Kursen beveget seg samme vei fire intervaller på rad.','Puls avslutter når de siste tre intervallene samlet ikke lenger støtter retningen.']
+  }[model]
+  const plan=setup?setup[1]+' Puls avslutter også ved urolig marked.':'Puls følger trenden og avslutter hvis den brytes.'
+  const reason=setup?model+' · '+setup[0]+(daily?' Puls ventet på en senere dagskurs.':''):trend?(daily?'Dagskursene':'Kursene')+' viste en tydelig '+direction+'.'+
     (daily?' Puls ventet på en senere dagskurs før handelen.':''):signal
   const why=entry?reason:exits[w]||w
   let result=null
@@ -253,7 +269,7 @@ function tradeInfo(log,i){
     const gross=(short?-1:1)*(n-(start[3]-start[4]))
     result=gross-start[4]-f
   }
-  return {entry,short,start,daily,limit,reason,why,result}
+  return {entry,short,start,daily,limit,reason,why,result,plan}
 }
 let showHistory=false,lastLog=''
 el('history').onclick=()=>{showHistory=!showHistory;tradeLog(current,true)}
@@ -272,7 +288,7 @@ function tradeLog(s,reset=false){
   log.forEach(([t,k,a,n,f,w],i)=>{
     const id='trade-'+(s.count-i)
     if(!showHistory&&i>=4&&(reset||(!open.has(id)&&focus!==id)))return
-    const {entry,short,start,daily,limit,reason,why,result}=tradeInfo(log,i)
+    const {entry,short,start,daily,limit,reason,why,result,plan}=tradeInfo(log,i)
     const node=document.createElement('details')
     node.id=id
     node.open=open.has(id)
@@ -293,8 +309,8 @@ function tradeLog(s,reset=false){
     if(start){
       if(!entry)line('Åpnet '+date(start[0]),reason)
       line('Plan ved åpning', (short?'En short tjener på kursfall. ':'Posisjonen tjener på kursoppgang. ')+
-        'Puls følger trenden og avslutter hvis den brytes. Stoppgrensen er '+(short?'3,5':'5')+' % tap før gebyrer. Når gevinsten har nådd 4 %, avslutter Puls hvis den faller minst 2 prosentpoeng fra toppen.'+
-        (daily?' Ved trendbrudd venter Puls på en senere dagskurs. Tapet kan bli større enn grensen.':' Kursen kan passere grensen før handelen.'))
+        plan+' Stoppgrensen er '+(short?'3,5':'5')+' % tap før gebyrer. Når gevinsten har nådd 4 %, avslutter Puls hvis den faller minst 2 prosentpoeng fra toppen.'+
+        (daily?' Ved avslutningssignal venter Puls på en senere dagskurs. Tapet kan bli større enn grensen.':' Kursen kan passere grensen før handelen.'))
       if(limit)line('Ramme','Inntil '+limit[1].replace('.',',')+' % av porteføljen ved åpning.')
     }else line('Åpning mangler','Åpningen finnes ikke blant de siste 100 hendelsene. Nettoresultatet er ukjent.')
     if(entry)line(short?'Reservert beløp':'Beløp brukt',kr(n)+' inkludert '+kr(f)+' i gebyr.')
@@ -305,11 +321,35 @@ function tradeLog(s,reset=false){
   })
   lastLog=key
 }
+function comparison(c,results){
+  el('comparison').hidden=!c
+  if(!c)return
+  const a=c.active,b=c.trend,diff=a.total-b.total
+  el('lead').textContent=signed(diff,kr)
+  el('lead').className=color(diff)
+  el('period').textContent='Fra '+date(c.start)+' · Startverdi '+kr(c.base)
+  const rows=[
+    ['Netto',v=>signed(v.total/c.base-1,pct)],
+    ['I bruk nå',v=>pct(v.used)],
+    ['Snitt i bruk',v=>pct(v.average)],
+    ['Handler',v=>v.count],
+    ['Gebyrer',v=>kr(v.fees)],
+    ['Største fall',v=>pct(v.dd)],
+    ['Oppgang fanget',v=>v.capture==null?'—':pct(v.capture)]]
+  el('compareRows').innerHTML='<div style="display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:10px 5px;text-align:right;font-size:14px"><span></span><b>Puls</b><strong>Trend</strong>'+
+    rows.map(([label,fmt])=>'<small style="text-align:left">'+label+'</small><span>'+fmt(a)+'</span><span>'+fmt(b)+'</span>').join('')+'</div>'
+  el('recent').textContent='Snitt per avsluttet handel etter kostnader, siste 20 per strategi. '+
+    ['Trend','Rekyl','Utbrudd','Momentum'].map(name=>{
+      const r=results?.[name]||[]
+      return name+' '+(r.length?pct(r.reduce((x,y)=>x+y,0)/r.length)+' ('+r.length+')':'—')
+    }).join(' · ')
+}
 function draw(s){
 el('setup').hidden=!s.setup
 el('dash').hidden=s.setup
 if(s.setup)return
 health(s.health)
+comparison(s.comparison,s.results)
 if(s.sync){
   const {message,last,pending,dropped}=s.sync
   el('sync').textContent=message
@@ -338,7 +378,7 @@ el('stats').innerHTML=[
 ].map(([a,b])=>'<section><small>'+a+'</small>'+b+'</section>').join('')+
   '<div class="line row"><small>Fordeling</small><small>Start 5 000 kr</small></div>'+
   '<div class="bar" style="background:#39536a"><span style="background:var(--mint);width:'+share*100+'%"></span></div>'+
-  '<div class="row"><div><small>Posisjoner</small><br>'+kr(used)+'</div><div class="right"><small>Kontanter</small><br>'+kr(s.cash)+'</div></div>'
+  '<div class="row"><div><small>Posisjoner · '+pct(share)+'</small><br>'+kr(used)+'</div><div class="right"><small>Kontanter</small><br>'+kr(s.cash)+'</div></div>'
 plot()
 market(s)
 el('fx').innerHTML=Object.entries(s.fx||{}).map(([k,x])=>'<section><div><b>'+k+'/NOK</b> · '+x.regime+'<br><small>'+x.start+' – '+x.end+' · '+x.trades+' handler</small></div><div>Strategi '+pct(x.result)+'<br><small>Kjøp og behold '+pct(x.hold)+'</small></div></section>').join('')||'<p>Venter på dagskurser fra Norges Bank.</p>'

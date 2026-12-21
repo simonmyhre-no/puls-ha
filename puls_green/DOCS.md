@@ -1,4 +1,4 @@
-# Puls 1.5
+# Puls 1.6
 
 Simulering uten meglerkonto. Firi leverer kjøps- og salgskurser hvert minutt. Gebyret i innstillingene (fee_percent, standard 0,7 %) er en antakelse per handel. Ingen ekte ordre, lånemulighet, lånekostnad, sikkerhetskrav, skatt, ordredybde eller forsinkelse modelleres. Spread inngår. Short åpnes til bud og lukkes til tilbud med en reserve lik nominelt beløp. Gevinst og tap beregnes lineært. Reserven gir ingen garanti mot større tap.
 
@@ -24,7 +24,23 @@ Poeng fra 0 til 100 beregnes som 100 ganger netto kursbevegelse i absoluttverdi 
 
 Ved redusert drift utsettes nye innganger utenfor BTC, ETH og SOL og innhenting av sluttkurser for verdipapirer uten posisjoner. Åpne posisjoner følges så langt kildene tillater det. Uten gyldig kurs for en åpen posisjon fryses nye innganger når kursen markeres som manglende eller foreldet. Verdsettingen beholder forrige kurs. Pause og tapstopp lukker først ved neste tilgjengelige gyldige pris, som kan komme flere dager senere. Dagsmarkeder kan gå gjennom tapsgrensene mellom målinger.
 
-## Regler
+## Sammenligning fra oppdateringen
+
+Ved første kursrunde kopierer Puls eksisterende kontanter, posisjoner, ventende ordrer og tapsgrenser til en separat simulering med trendreglene fra 1.5.1. Den bruker samme kurser, pauseknapp og gebyrsatser. Begge porteføljer har egne risikogrenser og kan stoppe uavhengig. De deler ingen penger. Grafen viser fortsatt den opprinnelige simuleringen mot kjøp og behold.
+
+Tabellen under Markedsradar starter på nytt ved oppgradering fra 1.5 eller manuell import. Vanlig omstart bevarer begge simuleringer. Netto inkluderer åpne posisjoner og påløpte gebyrer. Snitt i bruk er tidsvektet, med maks to minutter per intervall. Oppgang fanget deler summen av porteføljens dagsavkastninger på summen for kryptoreferansen på positive referansedager, fra første hele Oslo-dag. Den kan være negativ eller over 100 %. Manglende kurser og driftsavbrudd kan påvirke tallene. Synkronisering inkluderer comparison og results. Referansens enkelttransaksjoner sendes ikke.
+
+## Flere strategier
+
+Alle signaler beregnes fra inntil 24 målinger. Nye strategier krever alle 24, normal drift og et marked som ikke er klassifisert som urolig. De følger samme sperrer for spread, tap, pause og hviletid. Et dagssignal kan kun handles på en senere kurs. Krypto handles på gjeldende bud eller tilbud.
+
+- Rekyl ser etter en vending på over 0,1 % mot snittet av de første 21 målingene. Avstanden må overstige 1 %, 1,5 ganger kostnaden og 1,5 standardavvik relativt til snittet. Avslutning ved retur til snittet.
+- Utbrudd krever en ny topp eller bunn med mer enn 0,2 % margin og en fireintervallsbevegelse over både 1,2 % og 1,5 ganger kostnaden. Avslutning ved kryssing av åttemålingerssnittet.
+- Momentum krever fire intervaller samme vei og samlet bevegelse over både 0,8 % og 1,25 ganger kostnaden. Avslutning når siste tre intervaller samlet mister retningen.
+
+Ved overlapp velges høyeste størrelsesfaktor. Ved likhet prioriteres Trend, Rekyl, Utbrudd, Momentum i den rekkefølgen. Én posisjon per instrument. De tre nye strategiene starter med 10 % for lang og 5 % for short før risikoreduksjoner. Fra ti avsluttede handler per strategi justeres størrelsen og prioriteten med ti ganger gjennomsnittlig nettoavkastning på siste 20 avsluttede handler, begrenset til ±25 %. En snittgevinst på 1 % gir dermed 10 % større ramme. Maksimalt 30 % lang og 15 % short per inngang. Handler åpnet før oppgraderingen teller ikke i tilpasningen. Flere handler kan øke kostnadene og forverre resultatet.
+
+## Trend og felles risikogrenser
 
 24 femminuttersmålinger for krypto eller 24 dagsmålinger for de andre markedene. Siste seks sammenlignes med alle 24. Avviket må være minst 0,5 % og minst 1,5 ganger standardavviket i periodenes avkastning. Nettobevegelsen må ha samme retning og utgjøre minst 35 % av samlet absolutt bevegelse. Ved volatilitet over 2,5 % eller siste sprang over 5 % klassifiseres markedet som urolig. Da lukkes posisjonen, som ved sidelengs marked eller trendskifte.
 
