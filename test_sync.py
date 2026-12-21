@@ -46,6 +46,12 @@ class SyncTests(unittest.TestCase):
     def capture(self):
         self.e.record(self.s, dict(at=1780000000), {}, '')
 
+    def test_queue_connection_closed(self):
+        with self.e.db() as db:
+            db.execute('SELECT 1')
+        with self.assertRaises(sync.sqlite3.ProgrammingError):
+            db.execute('SELECT 1')
+
     def test_optional(self):
         for opts in [{}, dict(github_owner='example'), dict(self.options, github_owner='../bad'),
                      dict(self.options, github_token='classic')]:
@@ -71,6 +77,9 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.e.send(),900)
         latest = json.loads(base64.b64decode(self.store['/contents/latest.json']))
         rows = json.loads(base64.b64decode(self.store['/contents/'+latest['archive']]))
+        self.assertEqual(latest['version'],'1.6.1')
+        self.assertIn('radar', rows[1]['carry'])
+        self.assertNotIn('sides', latest)
         self.assertEqual(rows[0]['hist'], self.s['hist'])
         self.assertEqual(rows[0]['trades'], self.s['log'])
         self.assertEqual(rows[1]['trades'], [])

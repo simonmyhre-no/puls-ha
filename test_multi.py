@@ -15,11 +15,14 @@ LIVE={k:[100,100] for k in main.CORE}
 
 def simulate(prices, reduced=False, gap=0):
     s=main.fresh()
-    main.tick(s,LIVE,T,.007)
-    s['samples']=[[T-6900+i*300,{'BTC':v}] for i,v in enumerate(prices)]
-    s['shadow']['samples']=s['samples'].copy()
-    p=prices[-1]
-    main.tick(s,dict(LIVE,BTC=[p-gap,p+gap]),T+60,.007,reduced)
+    # Exercise the actual sampling pipeline with a two-sided order book.
+    for index,v in enumerate(prices):
+        t=T-6900+index*300
+        if index:
+            for offset in (240,180,120,60):
+                last=prices[index-1]
+                main.tick(s,dict(LIVE,BTC=[last-gap,last+gap]),t-offset,.007,reduced)
+        main.tick(s,dict(LIVE,BTC=[v-gap,v+gap]),t,.007,reduced)
     return s
 
 

@@ -125,7 +125,11 @@ def daily_worker(ready, get_state, update, reduced, token, wait, clock, publish_
             old={k:{'date':d} for k,d in s.get('seen',{}).items()}
             for k,d in s.get('shadow',{}).get('seen',{}).items():
                 old.setdefault(k,{'date':d})['dates']=[d]
-            rates=currencies()
+            try:
+                rates=currencies()
+            except Exception as exc:
+                print('Valutakurser',type(exc).__name__)
+                rates={}
             batch={}
             errors={}
             for k in FX:
@@ -137,9 +141,18 @@ def daily_worker(ready, get_state, update, reduced, token, wait, clock, publish_
                 install(x,batch)
                 x['fxErrors']=errors.copy()
             update(update_fx)
+            fx_failed=bool(errors)
             errors={}
             if not reduced():
-                publish_fx({k:fx_test(rates[k+'NOK']) for k in ('USD','EUR') if len(rates[k+'NOK'])>=26})
+                results_fx={}
+                for code in ('USD','EUR'):
+                    series=rates.get(code+'NOK',{})
+                    if len(series)>=26:
+                        try:
+                            results_fx[code]=fx_test(series)
+                        except Exception as exc:
+                            print('Valutatest',type(exc).__name__)
+                publish_fx(results_fx)
             if token and (due(now) or not s.get('stockDay')) and s.get('stockDay')!=str(now.date()):
                 # Reserve each call before I/O, including unsuccessful requests and restarts.
                 results={}
@@ -149,9 +162,12 @@ def daily_worker(ready, get_state, update, reduced, token, wait, clock, publish_
                         continue
                     if get_state().get('requested',{}).get(k)==str(now.date()):
                         continue
+                    if k not in NO+['OBXD'] and 'USDNOK' not in batch:
+                        errors[k]='Venter på USD/NOK'
+                        continue
                     update(lambda x:x.setdefault('requested',{}).update({k:str(now.date())}))
                     try:
-                        data=stock(k,token,now.date(),rates['USDNOK'])
+                        data=stock(k,token,now.date(),rates.get('USDNOK',{}))
                         results[k]=observation(k,data,clock(),old.get(k))
                     except Exception:
                         errors[k]='Sjekk nøkkel, dekning eller kurs'
@@ -166,7 +182,7 @@ def daily_worker(ready, get_state, update, reduced, token, wait, clock, publish_
                     failures.update(errors)
                 update(finish)
 
-            wait(3600)
+            wait(900 if fx_failed else 3600)
         except Exception as exc:
             print('Dagskurser',type(exc).__name__)
             try:

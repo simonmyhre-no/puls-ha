@@ -1,3 +1,9 @@
+# 1.6.1
+- Nye kryptoinnganger krever bekreftelse fra både bud og tilbud, samt akseptabel spread nå og over tid. Markedsradaren viser typisk spread og årsaken til at Puls venter.
+- Første oppgradering krever omtrent to timer med nye femminuttersmålinger for kryptoinnganger. Eksisterende posisjoner, kontanter, historikk og sammenligning beholdes. Stopp og pause for krypto virker også under oppvarming.
+- Nye stopp- og sikringssignaler fra dagskurser utføres først ved en senere gyldig kurs. Årsaken vises i radaren og loggen. Tidligere frister reduserer risikoen for bruk av en allerede fastsatt kurs.
+- Ved valutafeil kan norske verdipapirer fortsatt oppdateres. Amerikanske papirer venter ved manglende USD/NOK. SQLite-tilkoblinger lukkes etter hver transaksjon.
+
 # 1.6.0
 - Trend, Rekyl, Utbrudd og Momentum deler hovedporteføljen. Størrelsen på nye handler tilpasses gradvis etter realiserte resultater.
 - Sammenlign med den opprinnelige trendstrategien fra oppdateringstidspunktet. Se nettoavkastning, kapitalbruk, handler, gebyrer, største fall og andel av oppgangen.

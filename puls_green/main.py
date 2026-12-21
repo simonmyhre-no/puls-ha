@@ -5,7 +5,7 @@ import tarfile
 from health import monitor
 from puls_sync import Export
 export=Export({})
-from strategy import assess, select, scale, alternatives
+from strategy import assess, select, scale, alternatives, quote_guard
 from copy import deepcopy
 from datetime import date, timedelta
 from markets import CORE, CRYPTO, DAILY, EQUITY, FX, ALL, OSLO, NO, NAMES, GROUP, cost, rank, daily_worker
@@ -46,7 +46,8 @@ def quotes():
 
 def next_day(k,t):
     local=datetime.fromtimestamp(t,OSLO)
-    cutoff=15 if k in FX else 16 if k in NO+['OBXD'] else 21
+    # Allow for the fixing before publication and shortened exchange sessions.
+    cutoff=14 if k in FX else 13 if k in NO+['OBXD'] else 18
     return str(local.date()+timedelta(days=int(local.hour>=cutoff)))
 
 
@@ -60,6 +61,8 @@ def set_pause(s, pause, at=None):
                 if k in DAILY:
                     s.setdefault('exitAfter',{}).setdefault(k,next_day(k,at))
         s['orders']={}
+        for k in s['pos']:
+            s.setdefault('exitReason',{}).setdefault(k,'Pause eller tapsgrense')
 
 
 def tick(s,live,t,f,reduced=False,stock_enabled=False):
@@ -71,6 +74,7 @@ def tick(s,live,t,f,reduced=False,stock_enabled=False):
         s['shadow']=ref
         s['comparison']=dict(start=t,base=s['total'],fees=s['fees'],count=s['count'],
                              day='',up=0,activeUp=0,trendUp=0,elapsed=0)
+    s['comparison'].setdefault('guardSince',t)
     ref=s['shadow']
     for key in ('book','fxErrors','stockErrors'):
         ref[key]=s.get(key,{})
@@ -114,15 +118,20 @@ def run_portfolio(s,live,t,f,reduced,stock_enabled,active):
         if not all(k in live for k in CORE):
             return
         s.update(start=t,base={k:5000/3/(1+f)/live[k][1] for k in CORE})
+    sides=s.setdefault('sides',[])
     if t-s['ts']>180:
         s['samples']=[]
+        sides.clear()
     p=dict(s['price'])
     p.update(live)
     if live:
         s['ts']=t
     s.update(price=p,bench=sum(s['base'][k]*p[k][0] for k in CORE),fee=f)
     samples=s['samples']
-    if live and (not samples or t-samples[-1][0]>=295):
+    sampled=bool(live) and (not samples or t-samples[-1][0]>=295)
+    if sampled:
+        sides.append([t,{k:list(v) for k,v in live.items()}])
+        del sides[:-24]
         samples.append([t,{k:sum(v)/2 for k,v in live.items()}])
         del samples[:-24]
     pos=s['pos']
@@ -130,10 +139,11 @@ def run_portfolio(s,live,t,f,reduced,stock_enabled,active):
     seen=s.setdefault('seen',{})
     orders=s.setdefault('orders',{})
     exits=set(s.get('exitNext',[]))
+    reasons=s.get('exitReason',{})
     fresh=set(live)
     after=s.setdefault('exitAfter',{})
     for k,row in book.items():
-        if seen.get(k)==row['date'] or (date.fromisoformat(day)-date.fromisoformat(row['date'])).days>5:
+        if seen.get(k,'')>=row['date'] or (date.fromisoformat(day)-date.fromisoformat(row['date'])).days>5:
             continue
         if k in pos and k in EQUITY and k in p:
             # Rebase old units for splits/dividends, preserving the original NOK exposure.
@@ -189,7 +199,8 @@ def run_portfolio(s,live,t,f,reduced,stock_enabled,active):
         row=book.get(k,{})
         reason='Avventer'
         model='Trend'
-        score=None
+        score=typical=None
+        pairs=[]
         side=w=0
         enabled=not reduced or k in CORE
         if daily:
@@ -236,8 +247,19 @@ def run_portfolio(s,live,t,f,reduced,stock_enabled,active):
                 if active and not reduced and k not in pos:
                     model,side,w,_=select(series,gap+2*f,regime,side,w,stats)
                     if model!='Trend' and s['total']<=s['peak']*.9: w*=.5
+                for _,points in reversed(sides):
+                    if k not in points: break
+                    pairs.append(points[k])
+                pairs.reverse()
+                typical,warning=quote_guard(pairs,model,side)
                 if gap>=(.02 if side<0 else .035):
                     reason='Stor spread'
+                    w=0
+                elif warning and (w or typical is None or not side):
+                    reason=warning
+                    w=0
+                elif w and not sampled:
+                    reason='Venter på ny femminutterskurs'
                     w=0
                 elif side and not w:
                     reason='Svakt signal etter kostnader'
@@ -261,16 +283,27 @@ def run_portfolio(s,live,t,f,reduced,stock_enabled,active):
             if k in fresh:
                 profit=sign*(p[k][int(short)]/x['entry']-1)
                 x['best']=max(profit,x.get('best',0))
-                if k in exits or blocked(): sell(k,'Planlagt lukking' if k in exits else 'Pause eller tapsgrense')
-                elif profit<=(-.035 if short else -.05): sell(k,'Stopp ved tap')
-                elif x['best']>=.04 and profit<=x['best']-.02: sell(k,'Sikring av gevinst')
-                elif daily and continuation!=sign: exits.add(k)
-                elif not daily and len(series)==24 and sign!=continuation: sell(k,'Trend brutt' if owner=='Trend' else 'Signal utløpt')
+                if k in exits:
+                    sell(k,reasons.get(k,'Planlagt lukking'))
+                else:
+                    why=None
+                    if blocked(): why='Pause eller tapsgrense'
+                    elif profit<=(-.035 if short else -.05): why='Stopp ved tap'
+                    elif x['best']>=.04 and profit<=x['best']-.02: why='Sikring av gevinst'
+                    elif (daily or len(series)==24) and sign!=continuation:
+                        why='Trend brutt' if owner=='Trend' else 'Signal utløpt'
+                    if why:
+                        if daily:
+                            # A newly observed close cannot also fill its own exit signal.
+                            exits.add(k)
+                            reasons[k]=why
+                        else:
+                            sell(k,why)
                 if k not in pos: reason='Lukket'
         elif t<s['cool'].get(k,0):
             reason='Hviletid'
             orders.pop(k,None)
-        elif enabled and w and not blocked() and not exits:
+        elif enabled and w and not blocked():
             if daily and s['total']<=s['peak']*.9: w*=.5
             factor=scale(stats,model) if active else 1
             w=min(.15 if side<0 else .30,w*factor)
@@ -283,10 +316,15 @@ def run_portfolio(s,live,t,f,reduced,stock_enabled,active):
                              or seen.get(k)!=row['date'] or (k in EQUITY and not stock_enabled)
                              or k in s.get('fxErrors',{}) or k in s.get('stockErrors',{})),
                       fee=cost(k,f))
+        if not daily:
+            radar[k].update(typical=typical,quoteCount=len(pairs))
     risk_unknown=any(radar[k]['stale'] for k in pos)
     sizing_equity=s['total']
     for priority,w,k,direction,model,continuation in sorted(candidates,reverse=True):
-        if blocked() or any(j in pos for j in exits): break
+        if blocked(): break
+        if any(j in pos for j in exits):
+            s['signals'][k]='Venter på planlagt lukking'
+            continue
         if risk_unknown:
             s['signals'][k]='Venter på verdsetting'
             continue
@@ -307,14 +345,19 @@ def run_portfolio(s,live,t,f,reduced,stock_enabled,active):
         s['signals'][k]='Short' if short else 'Lang'
         if k in DAILY and continuation!=direction:
             exits.add(k)
+            reasons[k]='Trend brutt' if model=='Trend' else 'Signal utløpt'
         mark()
     if blocked():
         orders.clear()
         for k in list(pos):
-            if k in fresh: sell(k,'Pause eller tapsgrense')
-            else: exits.add(k)
+            if k in fresh and k not in DAILY:
+                sell(k,'Pause eller tapsgrense')
+            else:
+                exits.add(k)
+                reasons.setdefault(k,'Pause eller tapsgrense')
         s['signals']={k:'Pause' for k in ALL}
     s['exitNext']=sorted(exits.intersection(pos))
+    s['exitReason']={k:reasons.get(k,'Planlagt lukking') for k in s['exitNext']}
     s['exitAfter']={k:after.get(k,next_day(k,t)) for k in s['exitNext'] if k in DAILY}
     for k in s['exitNext']: s['signals'][k]='Lukk ved neste kurs'
     s['radar']=radar
@@ -388,6 +431,7 @@ class Handler(BaseHTTPRequestHandler):
         with lock:
             x=dict(state,sync=export.status.copy(),health=monitor.report,fx=fx,setup=not ready.is_set(),error=error,n=len(state['samples']))
             del x['samples']
+            x.pop('sides',None)
             x.pop('shadow',None)
             x.pop('book',None)
         self.reply(json.dumps(x).encode(),'application/json')

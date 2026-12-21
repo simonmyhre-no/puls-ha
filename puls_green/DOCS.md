@@ -1,6 +1,16 @@
-# Puls 1.6
+# Puls 1.6.1
 
 Simulering uten meglerkonto. Firi leverer kjøps- og salgskurser hvert minutt. Gebyret i innstillingene (fee_percent, standard 0,7 %) er en antakelse per handel. Ingen ekte ordre, lånemulighet, lånekostnad, sikkerhetskrav, skatt, ordredybde eller forsinkelse modelleres. Spread inngår. Short åpnes til bud og lukkes til tilbud med en reserve lik nominelt beløp. Gevinst og tap beregnes lineært. Reserven gir ingen garanti mot større tap.
+
+## Oppgradering og kryptokurser
+
+Ved vanlig oppdatering fra 1.6.0 videreføres saldo, historikk, strategitall, åpne posisjoner og sammenligning. Den gamle historikken inneholder bare midtkurser for femminuttersmålingene. Derfor må hvert kryptopar først få 24 sammenhengende målinger med både bud og tilbud. Det tar normalt ca. to timer. Vanlige omstarter bevarer målingene. Ved over tre minutters opphold i hele kryptostrømmen starter innsamlingen på nytt. Manglende par i en femminuttersmåling bryter dette parets serie.
+
+Puls vurderer nye kryptoinnganger kun når en ny femminuttersmåling registreres. Åpne posisjoner har fortsatt løpende tapsstopp, gevinstsikring og pause ved gyldig kurs. Følgende gjelder i begge porteføljer.
+
+- Spread beregnes som 1 minus bud delt på tilbud. Både nåverdien og medianen av de 24 målingene må være under 3,5 % for kjøp eller 2 % for short. Medianen vises som typisk spread i radaren.
+- Begge priser må ha beveget seg i signalets retning fra målingen tre intervaller tilbake for Trend, ett for Rekyl og fire for Utbrudd og Momentum. Uendret pris på én side er ikke nok. Et prisgap som krymper på bare én side kan ellers feilaktig se ut som en trend.
+- Dette er et filter for nye posisjoner. Det kan også avvise lønnsomme handler. Kursene gir ingen garanti for at det er nok volum til å handle.
 
 ## Markedsradar og felles portefølje
 
@@ -16,9 +26,9 @@ Vanlig oppdatering beholder simuleringen og GitHub-oppsettet. Alle instrumenter 
 
 Krypto og valuta krever ingen ny nøkkel. Legg en egen [EODHD-nøkkel](https://eodhd.com/) i det valgfrie feltet eodhd_token under Konfigurasjon og start appen på nytt for aksjer og fond. Behold github_owner og github_token. Kontroller dekning og at avtalen tillater egen lagring i ditt private arkiv. Ikke del nøkkelen. Ingen bestillinger eller abonnement opprettes av Puls.
 
-Puls forsøker å hente 16 justerte dagssluttserier ved første oppsett og deretter tirsdag til lørdag etter 05 UTC, maks ett forsøk per symbol per UTC-dato også ved omstart. Ved feil eller tom kvote kan det derfor ta til neste innhenting før kursene vises. Andre brukere av samme API-kvote kan påvirke dette. Ved manglende kurs vises dette i radaren. Ikke fjern nøkkelen mens slike posisjoner er åpne. Bruk Pause og vent på gyldige sluttkurser for å lukke dem først.
+Puls forsøker å hente 16 justerte dagssluttserier ved første oppsett og deretter tirsdag til lørdag etter 05 UTC, maks ett forsøk per symbol per UTC-dato også ved omstart. Ved feil i Norges Bank-kilden utsettes USD-baserte forespørsler uten å bruke EODHD-kvote når USD/NOK mangler. Norske verdipapirer kan fremdeles hentes. Ved feil eller tom kvote kan det derfor ta til neste innhenting før kursene vises. Andre brukere av samme API-kvote kan påvirke dette. Ved manglende kurs vises dette i radaren. Ikke fjern nøkkelen mens slike posisjoner er åpne. Bruk Pause og vent på gyldige sluttkurser for å lukke dem først.
 
-Dagsmarkedene bruker 24 observasjoner inkludert tilgjengelig historikk. Kun fremtidige simuleringer påvirker kapitalen. Signal fra en sluttkurs eller valutafiksing kan først brukes ved en senere observasjon, med konservativ tidsgrense for samme dag. Ved opphold brukes neste tilgjengelige kurs, signaler over fem kalenderdager forkastes. Fond følger egne kurser og kan avvike fra indeks, metall eller olje. USD-noterte verdipapirer omregnes med seneste tilgjengelige USD/NOK på eller før kursdatoen. For EUR/USD og GBP/USD simuleres prosentbevegelsen på et kronebeløp uten ekstra valutaeksponering. Kostnader per side er antatt 0,10 % på valuta og 0,25 % på aksjer og fond, inkludert antatt spread. Minstekurtasje, faktiske vekslingstillegg og intradagsforløp modelleres ikke. Delandeler tillates. Den separate valutahistorikken er fortsatt bare en kontroll.
+Dagsmarkedene bruker 24 observasjoner inkludert tilgjengelig historikk. Kun fremtidige simuleringer påvirker kapitalen. Signal fra en sluttkurs eller valutafiksing kan først brukes ved en senere observasjon, med konservativ tidsgrense for samme dag. Et nytt dagsbasert stoppsignal, også ved porteføljestopp, kan ikke utføres til kursen som utløste det. Avtalt lukking utføres på første nye, gyldige observasjon fra og med tidligste tillatte kursdato. Fra kl. 14 for valuta, kl. 13 for Oslo og kl. 18 for USA (alle i norsk tid) er tidligste dato neste kalenderdag. Dette er forsiktige tidsgrenser uten full børskalender. Mens en posisjon venter på lukking, holdes nye innganger tilbake. Kontanter og risikoramme vurderes ved behandling av kursen, som kan være senere enn selve noteringen. Ved opphold brukes neste tilgjengelige kurs, signaler over fem kalenderdager forkastes. Fond følger egne kurser og kan avvike fra indeks, metall eller olje. USD-noterte verdipapirer omregnes med seneste tilgjengelige USD/NOK på eller før kursdatoen. For EUR/USD og GBP/USD simuleres prosentbevegelsen på et kronebeløp uten ekstra valutaeksponering. Kostnader per side er antatt 0,10 % på valuta og 0,25 % på aksjer og fond, inkludert antatt spread. Minstekurtasje, faktiske vekslingstillegg og intradagsforløp modelleres ikke. Delandeler tillates. Den separate valutahistorikken er fortsatt bare en kontroll.
 
 Poeng fra 0 til 100 beregnes som 100 ganger netto kursbevegelse i absoluttverdi delt på samlet tilbakelagt kursvei, multiplisert med overskytende avkastning etter kostnader delt på den samme avkastningen pluss ett prosentpoeng. Poeng er et sorteringsmål, ingen sannsynlighet. Kun kandidater som kan fylles i samme runde konkurrerer direkte, med poengene fra signalet. Kapital reserveres ikke til ventende signaler. Tidshorisontene er ulike.
 
@@ -26,7 +36,7 @@ Ved redusert drift utsettes nye innganger utenfor BTC, ETH og SOL og innhenting 
 
 ## Sammenligning fra oppdateringen
 
-Ved første kursrunde kopierer Puls eksisterende kontanter, posisjoner, ventende ordrer og tapsgrenser til en separat simulering med trendreglene fra 1.5.1. Den bruker samme kurser, pauseknapp og gebyrsatser. Begge porteføljer har egne risikogrenser og kan stoppe uavhengig. De deler ingen penger. Grafen viser fortsatt den opprinnelige simuleringen mot kjøp og behold.
+Ved første kursrunde uten en eksisterende sammenligning kopierer Puls eksisterende kontanter, posisjoner, ventende ordrer og tapsgrenser til en separat simulering med Trend alene. Fra 1.6.1 gjelder de nye kontrollene også for Trend. Endringstidspunktet vises ved sammenligningen. Eldre resultater omberegnes ikke. Den bruker samme kurser, pauseknapp og gebyrsatser. Begge porteføljer har egne risikogrenser og kan stoppe uavhengig. De deler ingen penger. Grafen viser fortsatt den opprinnelige simuleringen mot kjøp og behold.
 
 Tabellen under Markedsradar starter på nytt ved oppgradering fra 1.5 eller manuell import. Vanlig omstart bevarer begge simuleringer. Netto inkluderer åpne posisjoner og påløpte gebyrer. Snitt i bruk er tidsvektet, med maks to minutter per intervall. Oppgang fanget deler summen av porteføljens dagsavkastninger på summen for kryptoreferansen på positive referansedager, fra første hele Oslo-dag. Den kan være negativ eller over 100 %. Manglende kurser og driftsavbrudd kan påvirke tallene. Synkronisering inkluderer comparison og results. Referansens enkelttransaksjoner sendes ikke.
 
@@ -50,7 +60,7 @@ Stopp ved ugunstig kursbevegelse på 5 % for lang eller 3,5 % for short. Etter 4
 
 ## Separat valutamodell
 
-Norges Banks indikative dagskurser for USD og EUR i NOK oppdateres hver sjette time. Hvert par testes separat med 120 observasjoner, 24 til oppvarming. Trendregelen bruker dagsdata. Neste midtkurs brukes for simulert inngang eller utgang. Kostnad er antatt 0,10 % hver vei. Ingen finansiering, intradagstopp eller porteføljegrenser. Lukking ved trendbrudd eller sluttdato. Sammenligningen investerer 100 % ved første mulige inngang og bruker samme kostnader. Risikoen er dermed forskjellig. Ingen valutatest inngår i de 5 000 kronene.
+Norges Banks indikative dagskurser for USD og EUR i NOK hentes normalt hver time, med nytt forsøk etter 15 minutter ved valutafeil. Hvert par testes separat med 120 observasjoner, 24 til oppvarming. Trendregelen bruker dagsdata. Neste midtkurs brukes for simulert inngang eller utgang. Kostnad er antatt 0,10 % hver vei. Ingen finansiering, intradagstopp eller porteføljegrenser. Lukking ved trendbrudd eller sluttdato. Sammenligningen investerer 100 % ved første mulige inngang og bruker samme kostnader. Risikoen er dermed forskjellig. Ingen valutatest inngår i de 5 000 kronene.
 
 Kilde: [Norges Bank](https://www.norges-bank.no/tema/statistikk/Valutakurser/). Historiske resultater er ingen garanti for fremtidig avkastning.
 
@@ -84,4 +94,4 @@ Omtrent hvert kvarter lagres en JSON-liste i archive/ÅÅÅÅ/MM/DD/ (UTC) og si
 
 Eksport går i egen tråd og utsettes ved redusert drift. Feil gir nytt forsøk etter fem minutter. Køen rommer 10 080 målinger (omtrent én uke) før eldste slettes. Ved etterslep sendes opptil 60 målinger per minutt. Køen er knyttet til eier og etter tilkobling til repoets ID. Hold repoet privat. Å gjøre det offentlig eksponerer også tidligere data. Appen sjekker synlighet før skriving, men kan ikke hindre senere endringer i GitHub. Bruk bare én installasjon per datarepo.
 
-I arkivet fra 1.5.0 betyr carry at de oppførte feltene kopieres fra forrige rekonstruerte måling i samme fil. Første måling og latest.json står på egne ben. price har to identiske verdier for dagskurser. Kostnader inngår separat. seen viser kursdato. ts gjelder siste Firi-oppdatering.
+Eksporten fra 1.5.1 var også merket 1.5.0. Fra 1.6.1 viser comparison.guardSince når de nye kurskravene startet. Rå femminuttersserier for bud og tilbud beholdes lokalt. I arkivet fra 1.5.0 betyr carry at de oppførte feltene kopieres fra forrige rekonstruerte måling i samme fil. Første måling og latest.json står på egne ben. price har to identiske verdier for dagskurser. Kostnader inngår separat. seen viser kursdato. ts gjelder siste Firi-oppdatering.

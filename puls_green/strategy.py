@@ -1,5 +1,5 @@
 """Rules for paper trading. All weights refer to initial position sizes."""
-from statistics import fmean, pstdev
+from statistics import fmean, median, pstdev
 
 def assess(prices, cost, drawdown=0):
     if len(prices)<24:
@@ -96,3 +96,18 @@ def select(prices,friction,regime,side,weight,stats):
     if pstdev(b/a-1 for a,b in zip(prices,prices[1:]))>.006:
         size*=.5
     return name,direction,size,hold
+
+
+def quote_guard(pairs, model, side):
+    """Check the bid and ask independently, using only completed observations."""
+    if len(pairs) != 24:
+        return None, 'Samler kjøps- og salgskurser'
+    typical = median(1 - bid / ask for bid, ask in pairs)
+    if typical >= (.02 if side < 0 else .035):
+        return typical, 'Vanligvis stor spread'
+    if side:
+        intervals = {'Trend': 3, 'Rekyl': 1, 'Utbrudd': 4, 'Momentum': 4}[model]
+        before, now = pairs[-1-intervals], pairs[-1]
+        if any(side * (b - a) <= 0 for a, b in zip(before, now)):
+            return typical, 'Bud og tilbud bekrefter ikke retningen'
+    return typical, None

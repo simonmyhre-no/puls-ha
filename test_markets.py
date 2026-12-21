@@ -157,8 +157,14 @@ class TestMarkets(unittest.TestCase):
         m.install(self.s,{'EURUSD':quote(17,70)})
         self.step(T+172800)
         self.assertTrue(self.s['daily'])
-        self.assertFalse(self.s['pos'])
         self.assertFalse(self.s['orders'])
+        self.assertEqual(self.s['exitNext'],['EURUSD'])
+        self.assertEqual(self.s['count'],1)
+        m.install(self.s,{'EURUSD':quote(18,65)})
+        self.step(T+3*86400)
+        self.assertFalse(self.s['pos'])
+        self.assertAlmostEqual(self.s['log'][0][3],1500/1.001*.65)
+        self.assertEqual(self.s['log'][0][-1],'Pause eller tapsgrense')
 
 class Ready:
     def wait(self): pass

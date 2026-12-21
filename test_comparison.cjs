@@ -18,3 +18,25 @@ assert.match(nodes.compareRows.innerHTML,/1,00 %/)
 assert.match(nodes.lead.textContent,/50,00/)
 assert.match(nodes.recent.textContent,/Rekyl 1,00 %/)
 console.log('Comparison OK')
+
+const elements = {}
+const root = {children:[], append(node){ this.children.push(node); elements[node.id]=node }}
+elements.coins=root
+const doc={
+  getElementById:id=>id.startsWith('coin')?elements[id]:(elements[id]??={}),
+  createElement:()=>({style:{},firstChild:{},lastChild:{}})
+}
+const market=new Function('document',js.slice(0,js.indexOf('let paused'))+
+  js.slice(js.indexOf('let filterGroup'),js.indexOf("el('group').onchange"))+';return market')(doc)
+const state={price:{BTC:[100,101]},pos:{},signals:{BTC:'Samler kjøps- og salgskurser'},
+  radar:{BTC:{group:'Krypto',typical:null,quoteCount:12}}}
+market(state)
+assert.match(elements.coinBTC.lastChild.innerHTML,/12\/24 målinger/)
+state.radar.BTC.typical=.046
+state.signals.BTC='Vanligvis stor spread'
+market(state)
+assert.match(elements.coinBTC.lastChild.innerHTML,/4,60 %/)
+assert.match(elements.coinBTC.firstChild.innerHTML,/Vanligvis stor spread/)
+draw({base:5000,start:1797354000,guardSince:1797354060,active:trend,trend},{})
+assert.match(nodes.period.textContent,/Nye kurskrav/)
+console.log('Quote guard display OK')

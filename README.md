@@ -1,6 +1,6 @@
 # Puls for Home Assistant
 
-Simuler handel i BTC, ETH og SOL med 5 000 virtuelle kroner og offentlige NOK-kurser fra Firi. Ingen børsinnlogging eller ekte ordre.
+Simuler handel med 5 000 virtuelle kroner i krypto og valuta, samt aksjer og fond med valgfri EODHD-nøkkel. Markedsradaren viser inntil 27 instrumenter avhengig av kursdekning. Ingen børsinnlogging eller ekte ordre.
 
 [Legg til i Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fsimonmyhre-no%2Fpuls-ha)
 
@@ -16,4 +16,4 @@ Velg **Puls (GitHub)** i appbutikken. Installer, start og åpne nettgrensesnitte
 
 **Start med 5 000 kr** oppretter en ny simulering og lukker importmuligheten. Senere oppgraderinger i samme installasjon bruker dataene videre.
 
-[Strategi og begrensninger](puls_green/DOCS.md) · Kjør testene med Python 3.11+ og kommandoen `python -m unittest`.
+[Strategi og begrensninger](puls_green/DOCS.md) · Kjør testene med Python 3.11+ og kommandoen `python -m unittest` fra repoets rot. Kjør også `node test_comparison.cjs` og `node test_log.cjs`.
