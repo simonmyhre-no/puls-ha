@@ -78,6 +78,24 @@ footer{font-size:12px;gap:4px}
 #feed{color:#ffce8f}
 #more{margin-top:12px;width:100%}
 @media(max-width:420px){.icon{display:none}}
+#positions{display:flex;flex-direction:column}
+#positions details{border-top:1px solid var(--line);padding-top:12px}
+#positions summary{display:grid;grid-template-columns:1.2fr 1fr 1fr 1.5fr 14px;gap:8px;align-items:center;color:inherit;font-size:14px;overflow-wrap:anywhere}
+#positions small{display:block;font-size:12px}
+#positions summary::-webkit-details-marker{display:none}
+#positions summary:after{content:'⌄';color:var(--mint)}
+#positions [open] summary:after{transform:rotate(180deg)}
+#positions .alert{color:#ffce8f}
+@media(max-width:760px){
+#positions summary{grid-template-columns:1fr 1.3fr 14px}
+#positions summary:after{grid-column:3;grid-row:1/3}
+#positions summary div:last-child{grid-column:2;grid-row:1}
+}
+#positions .plan{flex:1 1 55%;min-width:0}
+#positions .mini{flex:1 1 280px;min-width:0}
+#performance{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin-top:12px}
+#performance section{background:#0a1926;padding:12px;border-radius:10px}
+#performance small{width:100%}
 </style>
 <article id="setup" hidden><h2>Puls · Første oppstart</h2>
 <p>Har du brukt Puls før? Velg en nedlastet sikkerhetskopi av kun den lokale Puls-appen (.tar) eller puls.json. Filen behandles på Home Assistant Green. Bruk bare din egen kopi. Maks 8 MB.</p>
@@ -87,7 +105,7 @@ footer{font-size:12px;gap:4px}
 <button id="begin">Start med 5 000 kr</button></article>
 <main hidden id="dash">
 <header><strong><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#64e6c1"/><path d="M5 21H12L17 9L23 31L28 18L31 21H35" fill="none" stroke="#08251e" stroke-width="3" stroke-linejoin="round"/></svg>Puls</strong>
-<small>Simulering · 1.6.1</small><button disabled id="pause">Pause</button></header>
+<small>Simulering · 1.6.2</small><button disabled id="pause">Pause</button></header>
 <p id="status" role="status">Henter data …</p>
 <div class="grid">
 <article>
@@ -98,6 +116,11 @@ footer{font-size:12px;gap:4px}
 </article>
 <article><h2>Nøkkeltall</h2><div id="stats"></div></article>
 </div>
+<article><div class="row"><h2 id="positionCount">Åpne posisjoner</h2><strong id="positionTotal"></strong></div>
+<div id="positions"></div><p id="positionNote"></p>
+<details><summary>Hvorfor står penger på konto?</summary><p id="cashReason"></p></details>
+<details><summary>Resultat per strategi</summary><div id="performance"></div>
+<p>Etter begge gebyrer for handler med både åpning og lukking blant de siste 100 hendelsene. Treff er andelen med overskudd. Åpne posisjoner er utelatt.</p></details></article>
 <article><div class="row"><h2 id="orders">Handelslogg</h2><small>Trykk på en handel for å se hvorfor og hva planen var</small></div>
 <div id="log"></div><button id="history" aria-controls="log" hidden>Vis flere</button></article>
 <article><div class="row"><h2>Markedsradar</h2><select id="group" aria-label="Filtrer markeder"><option>Alle</option><option>Åpne</option><option>Krypto</option><option>Valuta</option><option>Aksjer</option><option>Indeks</option><option>Råvarer</option></select></div>
@@ -182,6 +205,133 @@ function plot(){
 el('range').onclick=e=>{if(e.target.dataset.days){days=+e.target.dataset.days;plot()}}
 new ResizeObserver(plot).observe(el('graph'))
 let filterGroup='Alle',expanded=false
+function positionRows(s){
+  return Object.entries(s.pos).map(([k,p])=>{
+    const latest=s.log?.find(row=>row[1]===k)
+    const start=latest?.[2]===(p.short?'Åpne short':'Kjøp')?latest:null
+    const basis=p.budget??start?.[3], value=s.values?.[k]
+    const result=Number.isFinite(value)&&basis>0?value-basis:null
+    const quote=s.price?.[k]?.[p.short?1:0], r=s.radar?.[k]||{}
+    const fee=quote>0&&Number.isFinite(r.fee)?quote*p.qty*r.fee:null
+    return {k,p,r,start,basis,value,result,quote,fee}
+  }).sort((a,b)=>(b.value??0)-(a.value??0))
+}
+function duration(opened,now){
+  if(!opened||!now)return '—'
+  const m=Math.max(0,Math.floor((now-opened)/60))
+  return m>=1440?Math.floor(m/1440)+' d '+Math.floor(m%1440/60)+' t':m>=60?Math.floor(m/60)+' t '+m%60+' min':m+' min'
+}
+function holding(p,r,track,exit){
+  if(exit)return 'Puls venter på neste gyldige kurs for å lukke posisjonen.'
+  if(r.stale)return 'Kursen er utdatert. Puls trenger en ny kurs for å vurdere posisjonen.'
+  if(!track.at)return 'Venter på første vurdering etter oppdateringen.'
+  if(track.at===track.opened)return 'Posisjonen er nettopp åpnet. Neste kurs avgjør om signalet fortsatt gjelder.'
+  if(r.quoteCount!=null&&r.quoteCount<24)return 'Puls samler nye målinger før signalet kan vurderes. Stoppgrensene gjelder fortsatt.'
+  const side=p.short?'under':'over'
+  const rule={
+    Rekyl:'Kursen har ennå ikke nådd tilbake til snittet fra før rekylen.',
+    Utbrudd:'Kursen ligger fortsatt '+side+' snittet av de siste åtte målingene.',
+    Momentum:'Kursen er '+(p.short?'lavere':'høyere')+' enn for tre målinger siden.',
+    Trend:'Trenden peker fortsatt '+(p.short?'nedover':'oppover')+'.'
+  }[p.model||'Trend']
+  return 'Sist vurdert '+date(track.at)+'. '+(rule||'Ingen lukking er varslet.')
+}
+function riskInfo(p,q,price){
+  const sign=p.short?-1:1
+  const limit=p.entry*(p.short?1.035:.95)
+  const distance=v=>!q?'':sign*(q-v)<=0?' · nivå nådd':' · '+pct(Math.abs(v/q-1))+' til grensen'
+  const lock=p.best>=.04?p.entry*(1+sign*(p.best-.02)):null
+  return 'Stopp ved tap · '+price(limit)+distance(limit)+'<br>Gevinstsikring · '+
+    (lock?'aktiv ved '+price(lock)+distance(lock):'aktiveres ved '+price(p.entry*(1+sign*.04)))
+}
+function spark(track,p,q){
+  const points=[...(track.points||[])]
+  if(track.at>points.at(-1)?.[0]&&q)points.push([track.at,q/p.entry])
+  if(points.length<2)return '<small>Samler kurser til grafen …</small>'
+  const start=points[0][0],span=points.at(-1)[0]-start
+  const values=points.map(a=>a[1]),lo=Math.min(1,...values),hi=Math.max(1,...values)
+  const y=v=>4+48*(hi-v)/(hi-lo||1)
+  const line=points.map(([t,v])=>[2+276*(t-start)/span,y(v)].join(',')).join(' ')
+  return '<small>Kurs fra '+date(start)+' · stiplet linje viser inngangskurs</small>'+
+    '<svg width="280" style="max-width:100%" viewBox="0 0 280 56" role="img" aria-label="Kursutvikling"><path d="M0 '+y(1)+'h280" stroke="#a5bbce" stroke-dasharray="4 4"/><polyline fill="none" stroke="#baaaff" stroke-width="2" points="'+line+'"/></svg>'
+}
+function cashReason(s){
+  if(s.halt)return 'Tapsgrensen er nådd. Testen er avsluttet.'
+  if(s.paused)return 'Puls er satt på pause.'
+  if(s.daily)return 'Dagens tapsgrense er nådd. Neste vurdering skjer i morgen.'
+  if(s.exitNext?.length)return 'Puls venter på å lukke en posisjon før nye kjøp eller short.'
+  if(Object.keys(s.pos).some(k=>s.radar?.[k]?.stale))return 'En åpen posisjon mangler fersk kurs. Nye handler venter.'
+  const locked=Object.values(s.pos).reduce((a,p)=>a+p.entry*p.qty,0)
+  const room=Math.max(0,Math.min(s.cash,.9*s.total-locked))
+  const counts=new Map()
+  for(const [k,why] of Object.entries(s.signals||{})){
+    if(!s.pos[k]&&why)counts.set(why,(counts.get(why)||0)+1)
+  }
+  const reasons=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([why,n])=>why+' ('+n+')')
+  const pending=Object.keys(s.orders||{}).length
+  return 'Av '+kr(s.cash)+' i kontanter kan inntil '+kr(room)+' brukes innenfor grensen på 90 % av porteføljen. '+
+    (room<100?'Det er mindre enn minstebeløpet på 100 kr. ':'Hver handel har også en egen beløpsgrense. ')+
+    (pending?pending+' signaler venter på neste dagskurs. ':'')+
+    (reasons.length?'Vanligste statuser utenfor beholdningen · '+reasons.join(' · '):'')
+}
+function performance(log){
+  const groups={Trend:[],Rekyl:[],Utbrudd:[],Momentum:[]}
+  log.forEach((row,i)=>{
+    const {start,result}=tradeInfo(log,i)
+    if(result==null)return
+    const name=start[5]?.match(/· (Rekyl|Utbrudd|Momentum) ·/)?.[1]||'Trend'
+    groups[name].push(result)
+  })
+  return Object.entries(groups).map(([name,data])=>{
+    const win=data.filter(x=>x>0),loss=data.filter(x=>x<0)
+    const sum=a=>a.reduce((x,y)=>x+y,0)
+    return '<section><strong>'+name+'</strong>'+(data.length?
+      '<span class="'+color(sum(data))+'">'+signed(sum(data),kr)+'</span><small>'+data.length+' avsluttet · '+pct(win.length/data.length)+' treff · Gevinst '+kr(sum(win))+' · Tap '+kr(sum(loss))+'</small>':
+      '<small>Ingen avsluttede handler</small>')+'</section>'
+  }).join('')
+}
+function positions(s){
+  const root=el('positions'), rows=positionRows(s)
+  const safe=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+  const money=x=>Number.isFinite(x)?kr(x):'—'
+  const price=x=>x>0?x.toLocaleString('nb-NO',{minimumFractionDigits:2,maximumSignificantDigits:8})+' kr':'—'
+  const gain=(x,b)=>x==null?'—':'<span class="'+color(x)+'">'+signed(x,kr)+' · '+signed(x/b,pct)+'</span>'
+  el('positionCount').textContent='Åpne posisjoner · '+rows.length
+  const complete=rows.every(x=>x.result!=null)
+  const sum=key=>rows.reduce((a,x)=>a+x[key],0)
+  el('positionTotal').innerHTML=!rows.length?'':complete?'Samlet resultat '+gain(sum('result'),sum('basis')):'Ufullstendig kostnadsgrunnlag eller verdi'
+  el('positionNote').textContent=!rows.length?'Ingen åpne posisjoner nå.':
+    (rows.some(x=>x.r.stale)?'Enkelte verdier bygger på eldre kurser. ':'')+
+    'Resultat siden åpning inkluderer åpningsgebyret. Trykk for å se anslått resultat etter begge gebyrer.'
+  const keep=new Set()
+  rows.forEach(({k,p,r,start,basis,value,result,quote,fee},i)=>{
+    const track=s.tracking?.[k]||{},opened=track.opened||start?.[0]
+    const key=JSON.stringify([k,opened,!!p.short])
+    keep.add(key)
+    let node=Array.from(root.children).find(n=>n.dataset.key===key)
+    if(!node){
+      node=document.createElement('details')
+      node.dataset.key=key
+      node.innerHTML='<summary></summary><div class="row extra"></div>'
+      root.append(node)
+    }
+    node.style.order=i
+    const exit=s.exitReason?.[k]
+    const field=(label,x)=>'<div><small>'+label+'</small>'+x+'</div>'
+    node.firstChild.innerHTML='<div><strong>'+safe(k)+'</strong> · '+(p.short?'Short':'Lang')+
+      '<small>'+safe(p.model||'Trend')+(opened?' · '+duration(opened,Math.max(s.ts||0,track.at||0)):'')+(r.date?' · '+safe(r.date):'')+'</small>'+
+      (r.stale?'<small class="alert">Utdatert kurs</small>':'')+(exit?'<small class="alert">Venter på lukking</small>':'')+'</div>'+
+      field('Ved åpning',money(basis))+field('Verdi nå',money(value))+field('Resultat',gain(result,basis))
+    node.lastChild.innerHTML=field('Åpnet',opened?date(opened):'—')+
+      field('Andel av porteføljen',s.total>0&&Number.isFinite(value)?pct(value/s.total):'—')+
+      field('Inngangskurs',price(p.entry))+field(p.short?'Kurs for dekning':'Salgskurs',price(quote))+
+      field('Anslått sluttgebyr',money(fee))+field('Etter begge gebyrer',gain(result==null||fee==null?null:result-fee,basis))+
+      (exit?field('Grunn til lukking',safe(exit)):'')+
+      '<div class="plan">'+holding(p,r,track,exit)+'<p>'+riskInfo(p,quote,price)+'</p><small>Grensene vurderes før gebyrer. Sluttkursen kan avvike.</small></div>'+
+      '<div class="mini">'+spark(track,p,quote)+'</div>'
+  })
+  for(const node of Array.from(root.children))if(!keep.has(node.dataset.key))node.remove()
+}
 function market(s){
   const root=el('coins'),radar=s.radar||{}
   const names={BTC:['₿','Bitcoin','#ffb851'],ETH:['♦','Ethereum','#a9baff'],SOL:['≋','Solana','#c7a3ff']}
@@ -384,6 +534,9 @@ el('stats').innerHTML=[
   '<div class="bar" style="background:#39536a"><span style="background:var(--mint);width:'+share*100+'%"></span></div>'+
   '<div class="row"><div><small>Posisjoner · '+pct(share)+'</small><br>'+kr(used)+'</div><div class="right"><small>Kontanter</small><br>'+kr(s.cash)+'</div></div>'
 plot()
+positions(s)
+el('cashReason').textContent=cashReason(s)
+el('performance').innerHTML=performance(s.log)
 market(s)
 el('fx').innerHTML=Object.entries(s.fx||{}).map(([k,x])=>'<section><div><b>'+k+'/NOK</b> · '+x.regime+'<br><small>'+x.start+' – '+x.end+' · '+x.trades+' handler</small></div><div>Strategi '+pct(x.result)+'<br><small>Kjøp og behold '+pct(x.hold)+'</small></div></section>').join('')||'<p>Venter på dagskurser fra Norges Bank.</p>'
 tradeLog(s)

@@ -127,7 +127,7 @@ class Export:
     def enqueue(self, s, health, fx, error):
         now = int(time.time())
         row = {k: s[k] for k in FIELDS if k in s}
-        row.update(at=now, version='1.6.1', health=health, fx=fx, error=error,
+        row.update(at=now, version='1.6.2', health=health, fx=fx, error=error,
                    n=len(s['samples']))
         with self.db() as db:
             meta = dict(db.execute('SELECT key,value FROM meta'))
@@ -170,7 +170,7 @@ class Export:
         stamp = datetime.fromtimestamp(records[0]['at'], timezone.utc).strftime('%Y/%m/%d/%H%M%S')
         path = f'archive/{stamp}-{rows[0][0]}-{rows[-1][0]}.json'
         # Preserve the format of any queued 1.4 archive during upgrades.
-        if records[0].get('version') in ('1.5.0','1.6.0','1.6.1'):
+        if records[0].get('version') in ('1.5.0','1.6.0','1.6.1','1.6.2'):
             compact(records)
         self.api.put(path, records, repo_id)
         summary = json.loads(latest[0])

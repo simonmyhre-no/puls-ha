@@ -36,7 +36,7 @@ def validate(s, template):
     s.pop('market',None)
     s.pop('values',None)
     # Discard cached data and pending entries on restore. Rebuild labels from trusted feeds.
-    for key in ('sides','exitReason','shadow','comparison','results','radar','orders','stockErrors','fxErrors','stockDay','requested'):
+    for key in ('tracking','sides','exitReason','shadow','comparison','results','radar','orders','stockErrors','fxErrors','stockDay','requested'):
         s.pop(key,None)
     from datetime import date
     require(isinstance(s.get('seen',{}),dict) and isinstance(s.get('exitAfter',{}),dict))

@@ -110,6 +110,30 @@ def compare(s,ref,t):
                     capture=c[key+'Up']/c['up'] if c['up'] else None)
 
 
+def track_positions(s,fresh,t):
+    """Local chart cache only. Store price relative to entry across split adjustments."""
+    old=s.get('tracking',{})
+    tracking={}
+    for k,x in s['pos'].items():
+        if k in old:
+            item=old[k]
+        else:
+            last=next((r for r in s['log'] if r[1]==k),None)
+            opened=last[0] if last and last[2]==('Åpne short' if x.get('short') else 'Kjøp') else None
+            item=dict(opened=opened,points=[],step=300)
+        tracking[k]=item
+        if k not in fresh:
+            continue
+        points=item['points']
+        item['at']=t
+        if not points or t-points[-1][0]>=item['step']:
+            ratio=s['price'][k][int(x.get('short',False))]/x['entry']
+            points.append([t,ratio])
+            if len(points)>96:
+                item['points']=points[::2]
+                item['step']*=2
+    s['tracking']=tracking
+
 def run_portfolio(s,live,t,f,reduced,stock_enabled,active):
     day=datetime.fromtimestamp(t,OSLO).date().isoformat()
     if day!=s['day']:
@@ -360,6 +384,7 @@ def run_portfolio(s,live,t,f,reduced,stock_enabled,active):
     s['exitReason']={k:reasons.get(k,'Planlagt lukking') for k in s['exitNext']}
     s['exitAfter']={k:after.get(k,next_day(k,t)) for k in s['exitNext'] if k in DAILY}
     for k in s['exitNext']: s['signals'][k]='Lukk ved neste kurs'
+    if active: track_positions(s,fresh,t)
     s['radar']=radar
     s['values']={k:value(k) for k in pos}
     if fresh and (not s['hist'] or t-s['hist'][-1][0]>=895):

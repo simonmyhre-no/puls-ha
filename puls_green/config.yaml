@@ -1,5 +1,5 @@
 name: Puls (GitHub)
-version: "1.6.1"
+version: "1.6.2"
 slug: puls_green
 description: Simulering med markedsradar og felles portefølje
 arch: [aarch64, amd64]

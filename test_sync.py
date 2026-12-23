@@ -77,7 +77,7 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.e.send(),900)
         latest = json.loads(base64.b64decode(self.store['/contents/latest.json']))
         rows = json.loads(base64.b64decode(self.store['/contents/'+latest['archive']]))
-        self.assertEqual(latest['version'],'1.6.1')
+        self.assertEqual(latest['version'],'1.6.2')
         self.assertIn('radar', rows[1]['carry'])
         self.assertNotIn('sides', latest)
         self.assertEqual(rows[0]['hist'], self.s['hist'])

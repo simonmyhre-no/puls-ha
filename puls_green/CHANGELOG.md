@@ -1,3 +1,8 @@
+# 1.6.2
+- Åpne posisjoner over handelsloggen viser verdi og resultat siden åpning. Trykk for kurser, porteføljeandel og anslått resultat etter begge gebyrer. Gamle kurser og ventende lukkinger merkes.
+- Utvid en posisjon for holdetid, siste vurdering, stoppnivå, gevinstsikring og kursgraf. Grafen starter ved første tilgjengelige måling fra 1.6.2 og lagres kun lokalt.
+- Se kontantgrense og signalstatuser samt nettoresultat og treffprosent for fullførte handler i loggen. Ingen endringer i handelsreglene.
+
 # 1.6.1
 - Nye kryptoinnganger krever bekreftelse fra både bud og tilbud, samt akseptabel spread nå og over tid. Markedsradaren viser typisk spread og årsaken til at Puls venter.
 - Første oppgradering krever omtrent to timer med nye femminuttersmålinger for kryptoinnganger. Eksisterende posisjoner, kontanter, historikk og sammenligning beholdes. Stopp og pause for krypto virker også under oppvarming.
